@@ -148,7 +148,7 @@ PDF or project image
 
 ## Code graph
 
-A code graph is structural discovery, not the project fact source. Prefer an already exposed graph MCP. Typical order:
+A code graph is structural discovery, not the project fact source. When a graph is mandatory is defined in [code structure queries](capability-routing.md#code-structure); codebase-memory and codegraph (`codegraph_explore`) both qualify. Typical order:
 
 ```text
 search_graph -> trace_path -> get_code_snippet -> targeted text search for gaps

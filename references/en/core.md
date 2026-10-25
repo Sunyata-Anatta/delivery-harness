@@ -25,9 +25,9 @@ Before each action, load the relevant rule units for its triggers:
 |---|---|
 | New node, transition, TDD, long test, artifacts/test materials, cleanup, completion | [Execution](execution.md) |
 | Decision, authority, new evidence, staging/commit, mechanical preflight/write-back, deploy/publish, final review | [Gates](gates.md) |
-| External specs, service boundaries/features/usage; capability selection or change | [Routing](capability-routing.md) |
+| External specs, service boundaries/features/usage, code structure; capability selection or change | [Routing](capability-routing.md) |
 | Installation, pre-injection, update or rollback | [Runtime](runtime-installation.md) |
-| Failure/retry | [Debugging](debugging.md), [principles](principles.md) when needed |
+| Failure/retry | [Debugging](debugging.md), [principles](principles.md) |
 | Delegation; external service; GitHub | [Agent](agent-config.md); [integrations](integrations.md); [GitHub](github.md) |
 | Evidence, review, state, authority, rules, branches, formatting | [Hard constraints](hard-constraints.md) |
 

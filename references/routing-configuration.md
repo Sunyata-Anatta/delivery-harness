@@ -15,7 +15,7 @@
 | 条件/目录 | 能力及必需性 | 有序候选（类型/唯一来源） | 约束 | 验证与回退 | 重审 |
 |---|---|---|---|---|---|
 | packages/api/** 的代码审阅 | review，required | 已验证本地 reviewer Skill > 本地人工审阅 | offline；不外发 | 审阅一个已知缺陷；都不满足则阻塞审阅门 | 来源/版本变化 |
-| 仓库其他代码查询 | code-discovery，optional | 当前 MCP 图谱 > rg CLI | 本地源码 | 已知符号和调用链；索引无效用 rg | 索引/Agent 变化 |
+| 读代码功能结构 | code-discovery，required | codebase-memory MCP > codegraph MCP > 文本搜索（仅限[回退情形](capability-routing.md#code-structure)） | 本地源码 | 已知符号和调用链；回退写明原因 | 索引/Agent 变化 |
 
 目录相对项目根，精确/更深目录优先；路径统一分隔符后按所在平台大小写语义比较，不把同名前缀当子目录。跨目录动作分别解析，跨项目重新启动。候选写原生实际名称和来源/版本；`disabled` 不参与。声明互斥的候选不得同时加载。必需性属于能力目标，不属于特定提供者。
 

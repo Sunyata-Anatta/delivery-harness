@@ -63,7 +63,7 @@ Always applicable: user/host/project rules and the Harness startup contract; ove
 | Deploy, publish or write data | Specific authority, final version, deploy/rollback, applicable formal-record contracts and evidence gates; new side effects or missing recovery conditions enter the relevant gate |
 | Trace history | Index-selected date, identifier or passage; expand for broken sources, conflicts or an explicit full-audit request |
 
-Locate first, then fully read relevant passages and necessary references; never recursively open every map link. Reuse fully read unchanged content; reread changed sources/versions, truncated or garbled output. Stop expansion when the action has enough information. No hard word limit may block safety review, call-chain tracing or complete validation. Use a code graph only when available and data access/transmission is authorized; otherwise search locally.
+Locate first, then fully read relevant passages and necessary references; never recursively open every map link. Reuse fully read unchanged content; reread changed sources/versions, truncated or garbled output. Stop expansion when the action has enough information. No hard word limit may block safety review, call-chain tracing or complete validation. Read code structure with codebase-memory or codegraph first per the [graph rule](capability-routing.md#code-structure); a fallback states its reason.
 
 ## Align an existing project
 

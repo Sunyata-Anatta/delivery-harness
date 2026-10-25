@@ -32,6 +32,19 @@
 
 缺失或失败：**缺失**指未发现任何可调用的 Context7 提供者（Skill/插件、MCP/连接器、CLI），此时才查[官方仓库](https://github.com/upstash/context7)的安装方式。调用失败、无匹配文档、版本缺口，或因离线与数据边界受限而无法查询，属于**失败**：只说明原因并用获准的一手来源补证，不据此安装、不静默安装。两者都按[门控](gates.md)处理授权：新增全局配置、全局 CLI 安装或持久 MCP 注册一律单独授权，不静默安装；用户明确要求 Context7 成功作为验收时，保留该证据门未通过。
 
+<a id="code-structure"></a>
+## 代码结构查询：图谱
+
+触发：要弄清代码的功能结构，即符号在哪里定义、谁调用谁、调用链与改动影响、模块依赖或整体架构。
+
+动作：必须先用已暴露的代码图谱工具：codebase-memory（`search_graph` 找符号、`trace_path` 查调用方向与影响、`get_code_snippet` 读实现、`query_graph` 做复杂查询、`get_architecture` 看全局）或 codegraph（`codegraph_explore`）。两者都可用时按 Resolver 顺序，未配置时先用 codebase-memory。图谱定位后再定点读源码，不整文件扫读。索引缺失或过期时先建立或刷新索引，再用一个已知符号核对结果。
+
+回退：只有三种情形改用 grep、glob 等文本搜索：查字符串字面量、报错文本、配置值或非代码文件；两种图谱工具都不可调用，或索引不能在既有授权内建立；图谱结果对当前问题不足。回退时在回复或证据里写一行 `代码结构 -> 文本搜索；原因：<三种情形之一>`。
+
+判据：结构结论来自图谱查询结果，并经定点源码核对；图谱与当前源码或测试冲突时，以源码和测试为准并刷新索引。
+
+边界：图谱工具会把代码送出本机或运行时时，按数据边界核对授权，不满足就回退本地文本搜索并写明原因。安装或注册图谱 MCP 属于全局配置变更，按[提供者目录](capability-catalog.md#代码图谱)单独授权。本条没有机械检查，回退行是唯一的可见证据；第二次违反时按[H5](hard-constraints.md#h5)升级。
+
 ## 配置与提供者
 
 [配置合同](routing-configuration.md) 定义 profile、目录覆盖、候选顺序和新技能接入；沿用覆盖层 Resolver，详情过长才移到唯一 `routing.md`，不另造执行器。
@@ -44,7 +57,8 @@
 | Humanizer-ZH | Skill；op7418/humanizer-zh | 人工编辑中文正文 |
 | Context7 | Skill/插件/MCP/CLI；upstash/context7 | 按上方查询规则说明缺口后核对官方文档 |
 | 文档解析 / book-to-skill | 工具/Skill；维护者见目录 | 关键页核对 |
-| codebase-memory | MCP 配套 Skill；DeusData/codebase-memory-mcp | rg + 定点源码 |
+| codebase-memory | MCP 配套 Skill；DeusData/codebase-memory-mcp | codegraph；仍不可用时按上方回退情形用文本搜索 |
+| codegraph | MCP；以运行时暴露的工具与来源为准 | codebase-memory；仍不可用时按上方回退情形用文本搜索 |
 
 中文正文 -> humanizer-zh；非中文正文 -> humanizer；混合文本按段落分别路由。只处理事实核对后的正文，代码、日志、证据、引用保真；中文目标缺失只人工编辑，不静默转通用 Humanizer。
 

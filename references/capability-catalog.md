@@ -148,7 +148,7 @@ ctx7 docs <libraryId> <query>
 
 ## 代码图谱
 
-代码图谱是结构化代码发现能力，不是项目事实源。优先使用运行时已经提供的图谱 MCP。典型调用顺序：
+代码图谱是结构化代码发现能力，不是项目事实源。何时必须使用图谱见[代码结构查询](capability-routing.md#code-structure)；codebase-memory 与 codegraph（`codegraph_explore`）都可承担。典型调用顺序：
 
 ```text
 search_graph -> trace_path -> get_code_snippet -> 普通文本搜索补缺

@@ -174,6 +174,21 @@ class DocumentContract(unittest.TestCase):
                     self.assertFalse(fragments - linked, "Action entry does not route to its gate")
 
 
+class CodeStructureRoute(unittest.TestCase):
+    def test_code_structure_reads_require_a_graph_tool(self):
+        for language in LANGUAGES:
+            base = ROOT / "references" / language
+            routing = (base / "capability-routing.md").read_text(encoding="utf-8")
+            config = (base / "routing-configuration.md").read_text(encoding="utf-8")
+            core = (base / "core.md").read_text(encoding="utf-8")
+            with self.subTest(language=str(language)):
+                self.assertIn("code-structure", anchors(routing))
+                for tool in ("codebase-memory", "codegraph", "search_graph", "trace_path", "codegraph_explore"):
+                    self.assertIn(tool, routing)
+                self.assertRegex(config, r"code-discovery[，,] ?required \| codebase-memory MCP > codegraph MCP")
+                self.assertIn("(capability-routing.md)", core)
+
+
 def report_sizes():
     print("Soft template targets only; exceeding them does not fail a check. Tokens are not measured.")
     budgets = {"harness-state": 80, "process-index": 30, "evidence-summary": 50, "artifact-readme": 30}
