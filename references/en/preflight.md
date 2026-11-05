@@ -14,6 +14,7 @@ This page defines the mechanical checks for delivery records and commits: record
 
 | Event | Command | Notes |
 |---|---|---|
+| After every state update | Default command | Per [compaction triggers](context-lifecycle.md#triggers), inspect e's physical lines, original bytes and soft-budget warning; no automatic edits or substitute for recovery checks |
 | Before the first `git add` of this delivery | `python -B -X utf8 <skill>/references/preflight.py --root . --json` | Default mode inspects worktree and staged pending changes; block failures forbid staging |
 | After `git add`, before commit | Same command plus `--staged` | Checks only the index; the commit hook runs this mode too |
 | After the candidate message is final | Add `--message-file <file>` | Checks session/share links and agent trailers |
@@ -45,6 +46,7 @@ Discovery order: read `<root>/.delivery/preflight.json` first; when absent, read
 | `exemptions.path` | `.delivery/preflight-exemptions.md` | Exemptions file |
 | `identity.name` / `email` / `check_committer` | none | Identity policy; when absent, check h skips with a warning |
 | `limits.record_max_lines` / `record_max_line_length` | `80` / `0` | Record line and single-line character limits; 0 disables the line-length limit |
+| `limits.record_soft_max_bytes` | `5120` | Original-file byte soft budget; e warns on excess, 0 disables; retain necessary safety information and explain excess |
 | `secrets.patterns` / `exclude` / `max_bytes` | high-signal built-ins | Secret scan; reports file and type only |
 | `message.banned_links` / `banned_trailers` | built-in rules | Patterns banned from the candidate message |
 | `evidence.daily_limit` | `5` | Check l: entries allowed per date |
@@ -106,7 +108,7 @@ The exemptions file records exceptions where the record legitimately should not 
 | b | When staged changes (pending worktree changes in default mode) touch code paths, the record must change in the same batch. Tracked records use strict set comparison; untracked records must not be older than the newest code change; the exemptions file may cover the gap | Same batch, or all paths exempted | Block failure listing uncovered paths; a matched exemption warns |
 | c | Added or modified evidence lines relative to `HEAD`; without a baseline the whole file is checked and downgraded to warnings | Every line has a resolvable existing link; added numbers increase strictly | Block failure; reports line and number only |
 | d | When evidence lines are added, the version captured by `baseline.pattern` from `baseline.path` must increase; `baseline.enabled=false` skips | Version increases numerically | Block failure; explicit skip when disabled |
-| e | Record line count and single-line character count stay within `limits` | Both within limits | Block failure; 0 disables that limit |
+| e | Measure original-file bytes, physical lines and single-line characters; no token measurement | Lines/line length within hard limits; bytes above soft budget give a separate warn | Hard limits retain configured blocking; handle byte warnings via [compaction](context-lifecycle.md#triggers), never truncation; 0 disables the relevant limit |
 | f | Scans staged (`--staged`) or pending file content; binary and oversized files are skipped | No match | Block failure; reports file and type only, never the value |
 | g | The candidate commit message from `--message-file` | No session/share/chat link and no `Claude-*`-style trailer | Block failure; reports type and line only, never the link |
 | h | `git var GIT_AUTHOR_IDENT`; the committer identity too when `check_committer` is set | Name exact, email equal case-insensitively | Block failure; when no identity policy is configured the check skips with a warning and the identity gate is not passed |

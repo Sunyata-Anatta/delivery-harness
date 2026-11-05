@@ -163,7 +163,7 @@ def default_config() -> dict:
         "baseline": {"enabled": False, "path": None, "pattern": None, "ref": "HEAD"},
         "exemptions": {"path": ".delivery/preflight-exemptions.md"},
         "identity": {"name": None, "email": None, "check_committer": False},
-        "limits": {"record_max_lines": 80, "record_max_line_length": 0},
+        "limits": {"record_max_lines": 80, "record_max_line_length": 0, "record_soft_max_bytes": 5120},
         "secrets": {
             "patterns": [dict(item) for item in DEFAULT_SECRET_PATTERNS],
             "exclude": [],
@@ -303,7 +303,7 @@ def validate_config(cfg: dict) -> list:
 
     limits = cfg["limits"]
     _expect(limits, dict, "limits")
-    for field in ("record_max_lines", "record_max_line_length"):
+    for field in ("record_max_lines", "record_max_line_length", "record_soft_max_bytes"):
         _expect(limits.get(field), int, f"limits.{field}")
         if limits[field] < 0:
             raise ConfigError(f"limits.{field} must be >= 0")
@@ -1203,6 +1203,18 @@ def check_limits(root: Path, cfg: dict) -> dict:
     findings = []
     max_lines = cfg["limits"]["record_max_lines"]
     max_length = cfg["limits"]["record_max_line_length"]
+    max_bytes = cfg["limits"]["record_soft_max_bytes"]
+    byte_count = len(content.encode("utf-8"))
+    if max_bytes and byte_count > max_bytes:
+        findings.append(
+            finding(
+                "warn",
+                "record-soft-byte-budget",
+                f"record has {byte_count} bytes; the soft budget is {max_bytes}",
+                path=display_path(record, root),
+                fix="follow context-lifecycle.md#triggers; retain necessary safety information and explain any excess",
+            )
+        )
     if max_lines and len(lines) > max_lines:
         findings.append(
             finding(
@@ -1228,7 +1240,8 @@ def check_limits(root: Path, cfg: dict) -> dict:
                 )
                 if len([item for item in findings if item["type"] == "record-line-too-long"]) >= 10:
                     break
-    return result("e", severity, findings)
+    return result("e", severity, findings,
+                  note=f"record: {byte_count} bytes, {len(lines)} physical lines; tokens not measured")
 
 
 def _scan_candidates(git: Git, staged: bool):

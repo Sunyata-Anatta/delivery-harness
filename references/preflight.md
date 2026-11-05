@@ -14,6 +14,7 @@
 
 | 事件 | 命令 | 说明 |
 |---|---|---|
+| 每次状态更新后 | 默认命令 | 按[收敛触发](context-lifecycle.md#triggers)检查 e 的物理行、原字节及软预算告警；不自动整理或替代恢复校验 |
 | 本次交付首次 `git add` 前 | `python -B -X utf8 <skill>/references/preflight.py --root . --json` | 默认模式查看工作区与暂存区待提交变更；有 block 失败不得暂存 |
 | `git add` 后、提交前 | 同上加 `--staged` | 只检查索引；提交 hook 也运行此模式 |
 | 候选提交消息定稿后 | 加 `--message-file <文件>` | 检查会话/分享链接与 agent trailer |
@@ -45,6 +46,7 @@
 | `exemptions.path` | `.delivery/preflight-exemptions.md` | 豁免文件 |
 | `identity.name` / `email` / `check_committer` | 无 | 身份策略；未配置时检查 h 跳过并告警 |
 | `limits.record_max_lines` / `record_max_line_length` | `80` / `0` | 记录行数与单行字符上限；行长 0 表示关闭 |
+| `limits.record_soft_max_bytes` | `5120` | 原文件字节软预算，超出时 e 告警，0 关闭；保留必要安全信息并说明超限原因 |
 | `secrets.patterns` / `exclude` / `max_bytes` | 高置信内置模式 | 秘密扫描；只报文件+类型 |
 | `message.banned_links` / `banned_trailers` | 内置规则 | 候选消息中禁用的链接与 trailer 正则 |
 | `evidence.daily_limit` | `5` | 检查 l：同一日期的证据条目上限 |
@@ -106,7 +108,7 @@
 | b | 暂存区（默认模式含工作区未暂存变更）有代码路径变更时，要求记录同批变更；tracked 记录按变更集合严格比对；untracked 记录要求修改时间不早于本批最新代码改动；或由豁免文件覆盖 | 同批或全部豁免 | block 失败并列出未覆盖路径；豁免命中记告警 |
 | c | 相对 `HEAD` 取证据索引新增/修改行；无基线时整文件检查并降级告警 | 每行有可解析且目标存在的链接；新增编号严格递增 | block 失败，只报行号与编号 |
 | d | 新增证据行时，`baseline.path` 中由 `baseline.pattern` 捕获的版本号必须递增；`baseline.enabled=false` 时跳过 | 版本按数字段严格增大 | block 失败；开关关闭时显式 skip |
-| e | 记录行数与单行字符数不超过 `limits` | 均不超 | block 失败；0 表示该项关闭 |
+| e | 计量原文件字节、物理行与单行字符数；不测 token | 行数/行长不超硬限；字节超软预算单列 warn | 硬限按原配置阻断；字节告警按[收敛](context-lifecycle.md#triggers)处理，不截断；0 关闭对应项 |
 | f | 扫描暂存（`--staged`）或待提交文件内容，二进制与超大文件跳过 | 无命中 | block 失败；只报文件与类型，绝不回显值 |
 | g | `--message-file` 的候选提交消息 | 无会话/分享/聊天链接，无 `Claude-*` 类 trailer | block 失败；只报类型与行号，不回显链接 |
 | h | `git var GIT_AUTHOR_IDENT`，配置 `check_committer` 时另查提交者身份 | name 精确、email 大小写不敏感一致 | block 失败；未配置身份策略时 skip 并告警，不构成身份门通过 |

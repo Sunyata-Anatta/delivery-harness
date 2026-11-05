@@ -2,7 +2,7 @@
 
 [中文](README.md) | [English](README.en.md)
 
-Current version: **2026.10.25.2**. Calendar versioning; the canonical value ships in [SKILL.md](SKILL.md). Earlier payloads declared no numeric version.
+Current version: **2026.11.05**. Calendar versioning; the canonical value ships in [SKILL.md](SKILL.md). Earlier payloads declared no numeric version.
 
 `delivery-harness` is an Agent Skill for multi-stage delivery. It continues within existing authority and uses current project state, real evidence and explicit gates to decide the next action. Specialist Skills, MCPs and CLIs do the work; Harness keeps goals, authority, state and verification aligned.
 
@@ -39,7 +39,7 @@ During execution, [conformance checks](references/en/execution.md#project-confor
 
 This repository's own `.delivery/` holds legitimate development state, plans, tests and reviews, kept local under its public-distribution boundary. Companion case studies have independent goals and records, linked through findings only.
 
-Use [document lifecycle](references/en/context-lifecycle.md) to bound downstream growth: state keeps safe-continuation essentials (<=80 physical lines, preferably <=5 KiB); process is an index of about 30 lines; evidence summaries about 50; artifact READMEs about 30. All are soft targets. Replace old summaries after preserving original batches and verifying SHA-256. History is read on demand; compaction preserves unknown outcomes, authority quotas, in-flight work and recovery. Adapt existing projects in place without another active state; no new facts means no added "no new findings" entries.
+Use [document lifecycle](references/en/context-lifecycle.md) to bound downstream growth: check [compaction triggers](references/en/context-lifecycle.md#triggers) on every state update. State keeps safe-continuation essentials (<=80 physical lines, preferably <=5 KiB); process is an index of about 30 lines, evidence summaries about 50, artifact READMEs about 30. H3 governs 80 lines; other sizes are soft targets. Preserve original bytes and verify SHA-256 before replacement. Read history on demand; retain unknown outcomes, authority quotas, in-flight work and recovery. Adapt existing projects in place; no new facts means zero diff.
 
 Use the new templates in `assets/` or `assets/en/` only when content exists. Repository document-contract check: `python3 -m unittest discover -s tests -v`; it checks links/anchors, bilingual resources, state copies and the four-root payload structure. It does not prove installation in an actual runtime or require downstream full application tests for document-only compaction.
 

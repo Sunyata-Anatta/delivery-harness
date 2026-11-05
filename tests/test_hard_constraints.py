@@ -1,4 +1,4 @@
-"""Demo repository for the hard constraints and the formatting flow.
+"""Demo repository for hard constraints, compaction recovery and formatting.
 
 Each test builds a throwaway Git repository, shows a check failing on the
 anti-pattern, applies the fix and shows the same check passing:
@@ -8,9 +8,11 @@ anti-pattern, applies the fix and shows the same check passing:
   other hard-constraint checks (k, n, o) and the skill's own rule table.
 
 Run: python -m unittest discover -s tests -v
+Compaction cases rehearse the documented protocol, not an automatic compactor.
 Needs git; the formatting test also needs node and `npx prettier@3.3.3` (skipped otherwise).
 """
 
+import hashlib
 import json
 import os
 import re
@@ -26,6 +28,10 @@ PREFLIGHT = ROOT / "references" / "preflight.py"
 FORMAT_FLOW = ROOT / "references" / "format_flow.py"
 GUARD = ROOT / "assets" / "line-length-guard.test.template.mjs"
 PRETTIER = "prettier@3.3.3"
+
+sys.path.insert(0, str(PREFLIGHT.parent))
+import preflight
+sys.path.pop(0)
 
 GOOD_STATE = """# Harness 状态
 
@@ -333,6 +339,135 @@ class SkillRuleTable(unittest.TestCase):
                 for _, checks in rows:
                     for check in re.findall(r"[a-o]", checks):
                         self.assertIn(check, preflight.CHECK_TITLES)
+
+
+class CompactionBudget(unittest.TestCase):
+    def test_utf8_bytes_and_crlf_soft_budget_at_existing_pointer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state = root / "governance/current.md"
+            state.parent.mkdir()
+            cfg = preflight.default_config()
+            cfg["record"]["path"] = "governance/current.md"
+            # 5120 bytes including CRLF: character counts would miss the limit.
+            data = ("字" * 1706).encode() + b"\r\n"
+            state.write_bytes(data)
+            self.assertEqual(preflight.check_limits(root, cfg)["status"], "pass")
+            state.write_bytes(data + b"x")
+            result = preflight.check_limits(root, cfg)
+            self.assertEqual(result["status"], "warn")
+            self.assertEqual(result["findings"][0]["type"], "record-soft-byte-budget")
+            self.assertIn("5121 bytes", result["note"])
+            self.assertEqual(state.read_bytes(), data + b"x", "checks must never truncate")
+            cfg["limits"]["record_soft_max_bytes"] = 0
+            self.assertEqual(preflight.check_limits(root, cfg)["status"], "pass")
+
+    def test_soft_bytes_do_not_hide_the_existing_line_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".delivery").mkdir()
+            (root / ".delivery/state.md").write_bytes((b"x" * 100 + b"\r\n") * 81)
+            result = preflight.check_limits(root, preflight.default_config())
+            self.assertEqual(result["status"], "fail")
+            self.assertEqual({f["type"] for f in result["findings"]},
+                             {"record-too-long", "record-soft-byte-budget"})
+
+
+class CompactionContract(unittest.TestCase):
+    def test_both_languages_route_updates_and_define_recovery_checks(self):
+        required = {
+            "": ("每次状态更新前", "5120", "原字节", "Git", "来源哈希", "最后", "不返还", "零差异"),
+            "en/": ("Before every state update", "5120", "original bytes", "Git", "source hash",
+                    "last", "does not return", "zero diff"),
+        }
+        for language, terms in required.items():
+            base = ROOT / "references" / language
+            with self.subTest(language=language):
+                self.assertIn("context-lifecycle.md#triggers", (base / "core.md").read_text(encoding="utf-8"))
+                lifecycle = (base / "context-lifecycle.md").read_text(encoding="utf-8")
+                for term in terms:
+                    self.assertIn(term, lifecycle)
+                self.assertIn("[preflight](preflight.md)", lifecycle)
+                self.assertIn("`record.path`", lifecycle)
+
+    def test_long_history_unknown_restore_drift_interruption_and_noop_rehearsal(self):
+        """Execute procedure/recovery steps on disposable, explicitly synthetic data."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state, process = root / "current.md", root / "index.md"
+            receipt = root / "receipt.md"
+            receipt.write_bytes(b"synthetic receipt\n")
+            essentials = (b"scope=local; approval=owner receipt; used=0; reserved=1; remaining=0\r\n"
+                          b"operation=single-use; outcome=unknown; no retry\r\n"
+                          b"gate=verify operation; unblock=provider receipt\r\n"
+                          b"inflight=worker; next=check operation; recovery=batch/manifest.json\r\n")
+            original = essentials + b"[receipt](receipt.md)\r\n" + b"completed history\r\n" * 1000
+            state.write_bytes(original)
+            process.write_bytes(b"historical index\r\n")
+            cfg = preflight.default_config()
+            cfg["record"]["path"] = state.name
+            self.assertEqual(preflight.check_limits(root, cfg)["status"], "fail")
+            history = root / "batch"
+            history.mkdir()
+            (history / "README.md").write_bytes(b"Historical record, not current authority\n")
+            manifest = []
+            for path in (state, process):
+                data = path.read_bytes()
+                snapshot = history / path.name
+                with snapshot.open("xb") as output:
+                    output.write(data)
+                manifest.append({"original": path.name, "snapshot": snapshot.name, "version": "fixture-v1",
+                                 "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
+                                 "link_base": "..", "restore_to": path.name})
+            (history / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            for item in json.loads((history / "manifest.json").read_text(encoding="utf-8")):
+                saved = (history / item["snapshot"]).read_bytes()
+                self.assertEqual((len(saved), hashlib.sha256(saved).hexdigest()), (item["bytes"], item["sha256"]))
+                self.assertEqual(saved, (root / item["restore_to"]).read_bytes())
+            self.assertTrue((history / manifest[0]["link_base"] / "receipt.md").is_file())
+
+            candidate = essentials + b"[receipt](receipt.md)\r\n"
+            (history / "candidate.md").write_bytes(candidate)
+            expected = hashlib.sha256(original).hexdigest()
+            self.assertEqual(hashlib.sha256(state.read_bytes()).hexdigest(), expected)
+            marker = original + b"compaction=open; recovery=batch/manifest.json\r\n"
+            state.write_bytes(marker)
+            expected = hashlib.sha256(marker).hexdigest()  # Includes our own marker.
+            # Interrupt after another document switches: the state gate must remain open.
+            self.assertEqual(process.read_bytes(), (history / "index.md").read_bytes())
+            process.write_bytes(b"[historical, not current authority](batch/README.md)\n")
+            self.assertIn(b"compaction=open", state.read_bytes())
+            self.assertEqual((history / "current.md").read_bytes(), original)
+            concurrent = b"new fact from concurrent writer\r\n"
+            state.write_bytes(marker + concurrent)
+            self.assertNotEqual(hashlib.sha256(state.read_bytes()).hexdigest(), expected)
+            # A stale candidate is rejected; merge new facts before the final state switch.
+            self.assertIn(concurrent, state.read_bytes())
+            reconciled = candidate + concurrent
+            expected = hashlib.sha256(state.read_bytes()).hexdigest()
+            self.assertEqual(hashlib.sha256(state.read_bytes()).hexdigest(), expected)
+            state.write_bytes(reconciled)  # Sole state switches last.
+            for line in essentials.splitlines():
+                self.assertIn(line, state.read_bytes())
+            self.assertNotIn(b"compaction=open", state.read_bytes())
+            self.assertLess(len(state.read_bytes()), 5120)
+            checked = preflight.check_limits(root, cfg)
+            self.assertEqual(checked["status"], "pass")
+            (history / "another-batch.md").write_bytes(b"more archived history\n" * 10000)
+            self.assertEqual(preflight.check_limits(root, cfg), checked)
+            # An older allowance is recoverable material, never a quota refund.
+            older = history / "older.md"
+            older.write_bytes(b"used=0; reserved=0; remaining=1\r\n")
+            self.assertIn(b"remaining=1", older.read_bytes())
+            self.assertIn(b"remaining=0", state.read_bytes())
+            self.assertIn(b"outcome=unknown; no retry", state.read_bytes())
+            before = {p.relative_to(root): (p.read_bytes(), p.stat().st_mtime_ns)
+                      for p in root.rglob("*") if p.is_file()}
+            # The protocol's no-change branch: read and verify, create nothing.
+            self.assertEqual(preflight.check_limits(root, cfg), checked)
+            after = {p.relative_to(root): (p.read_bytes(), p.stat().st_mtime_ns)
+                     for p in root.rglob("*") if p.is_file()}
+            self.assertEqual(after, before)
 
 
 if __name__ == "__main__":
