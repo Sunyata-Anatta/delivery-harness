@@ -165,6 +165,17 @@ codebase-memory-mcp install
 
 该操作会安装全局程序并修改 Agent 的 MCP 或规则配置，必须先授权。安装后重启 Agent，索引目标仓库，再用 `search_graph` 和 `trace_path` 验证。图谱回答与源码冲突时，以当前源码和测试为准。
 
+<a id="doc-context-compaction"></a>
+## doc-context-compaction
+
+用途：对持续增长的 Markdown 台账、变更记录、过程日志、基线与导航索引做无损结构分片与原文快照归档，降低启动/索引上下文占用；不负责把正文改写为电报体速记（那是 `caveman` 类压缩的职责）。触发与边界见[文档无损压缩](capability-routing.md#doc-compaction)。
+
+先发现本地是否已有 `doc-context-compaction` Skill；典型流程为 `audit_docs.py` 审计热点与外部 `#anchor` -> 参照 `references/patterns.md` 的 A/B/C/D 模式做确定性分片与相对链接重写 -> `verify_compaction.py` 校验快照/前缀/多集/链接 -> 运行 [preflight](preflight.md)。在 Delivery Harness 下必须遵守 [context-lifecycle.md](context-lifecycle.md#procedure) 优先约束：对含未提交改动、未跟踪或无 Git 的工作树文件，先按二进制保存工作树原字节与 SHA-256（不用 `git show HEAD:` 替代工作树原文），并保持唯一 `state.md` 最后切换及安全字段与机读块完整。
+
+本地缺失处理：本目录不内置公开远程安装源；严禁静默安装，也严禁编造仓库地址或安装命令。仅当项目覆盖层或 Resolver 声明了经核实来源时，才可按[项目特有能力](#项目特有能力)与[门控](gates.md)单独请求安装授权；否则保持未安装并写明回退行，直接执行内置 [context-lifecycle.md](context-lifecycle.md#procedure)。
+
+验证与重审：核对原文/快照 SHA-256、ID/版本多集一致、冻结规则前缀未变、相对链接与外部锚点可达、`preflight.py` 通过，并分别报告压缩前后默认读取字节与物理行；环境受限或结构不兼容时回退内置流程。
+
 ## 项目特有能力
 
 项目可以在覆盖层加入特有 Skill 或插件。先写能力卡，再决定是否安装：

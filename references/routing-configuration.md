@@ -16,6 +16,7 @@
 |---|---|---|---|---|---|
 | packages/api/** 的代码审阅 | review，required | 已验证本地 reviewer Skill > 本地人工审阅 | offline；不外发 | 审阅一个已知缺陷；都不满足则阻塞审阅门 | 来源/版本变化 |
 | 读代码功能结构 | code-discovery，required | codebase-memory MCP > codegraph MCP > 文本搜索（仅限[回退情形](capability-routing.md#code-structure)） | 本地源码 | 已知符号和调用链；回退写明原因 | 索引/Agent 变化 |
+| 文档超预算、长台账/日志分片或收敛触发 | doc-compaction，optional | doc-context-compaction Skill（本地已安装） > 内置 [context-lifecycle](context-lifecycle.md) 流程（回退规则见[文档无损压缩](capability-routing.md#doc-compaction)） | 无损保留规则/ID/原文/授权；不静默安装 | 核验 SHA-256、链接与 preflight；缺失或失败写明回退行 | Skill 安装/版本变化 |
 
 目录相对项目根，精确/更深目录优先；路径统一分隔符后按所在平台大小写语义比较，不把同名前缀当子目录。跨目录动作分别解析，跨项目重新启动。候选写原生实际名称和来源/版本；`disabled` 不参与。声明互斥的候选不得同时加载。必需性属于能力目标，不属于特定提供者。
 

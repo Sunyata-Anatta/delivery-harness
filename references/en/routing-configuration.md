@@ -16,6 +16,7 @@ Keep existing condition, selection, evidence, fallback, verification and revisit
 |---|---|---|---|---|---|
 | Code review in packages/api/** | review, required | Verified local reviewer Skill > local manual review | Offline; no outbound data | Review a known defect; block review gate if neither meets it | Source/version changes |
 | Functional code structure reads | code-discovery, required | codebase-memory MCP > codegraph MCP > text search (only the [fallback cases](capability-routing.md#code-structure)) | Local source | Known symbol/call chain; fallback states its reason | Index/Agent changes |
+| Over-budget docs, large registers/logs or compaction triggers | doc-compaction, optional | doc-context-compaction Skill (installed locally) > built-in [context-lifecycle](context-lifecycle.md) procedure (fallback per [lossless document compaction](capability-routing.md#doc-compaction)) | Lossless rules/IDs/originals/authority; no silent install | Verify SHA-256, links and preflight; fallback states its reason | Skill install/version changes |
 
 Directories are project-relative; exact/deeper bindings win. Normalize separators and compare using platform case semantics; a same-name prefix is not a child directory. Resolve cross-directory actions separately; restart at project boundaries. Candidates use actual native names and source/version; exclude `disabled`. Never load declared mutually exclusive candidates together. Requirement belongs to the capability goal, not one provider.
 

@@ -165,6 +165,17 @@ codebase-memory-mcp install
 
 This installs a global program and modifies Agent MCP or rule configuration, so authority is mandatory. Restart the Agent, index the target repository, then verify with `search_graph` and `trace_path`. When graph and current source conflict, source and tests win.
 
+<a id="doc-context-compaction"></a>
+## doc-context-compaction
+
+Purpose: perform lossless structural sharding and raw-byte archival snapshots on growing Markdown registers, changelogs, process logs, baselines, and navigation indexes to reduce startup/index context load; never rewrites prose into telegraphic shorthand (unlike `caveman`-style compression). Triggers and boundaries are defined in [lossless document compaction](capability-routing.md#doc-compaction).
+
+Check first whether `doc-context-compaction` is discovered locally. Typical flow: run `audit_docs.py` for bloat hotspots and external `#anchor` references -> follow Patterns A/B/C/D in `references/patterns.md` for deterministic sharding and relative-link rewriting -> verify snapshots/prefixes/multisets/links with `verify_compaction.py` -> run [preflight](preflight.md). Under Delivery Harness, [context-lifecycle.md](context-lifecycle.md#procedure) guardrails take precedence: for dirty, untracked, or non-Git working-tree files, snapshot binary working-tree original bytes and SHA-256 first (never substitute `git show HEAD:` for working-tree originals), switch sole `state.md` last, and keep required safety fields and machine blocks intact.
+
+When missing locally: this catalog ships no built-in public remote install source; never install silently and never invent a repository URL or install command. Only when the project overlay or Resolver declares a verified source may the agent follow [project-specific capability](#project-specific-capability) and [gates](gates.md) to request separate installation authority; otherwise keep it uninstalled, output the fallback line, and run built-in [context-lifecycle.md](context-lifecycle.md#procedure) directly.
+
+Verification and revisit: confirm original/snapshot SHA-256, 1:1 ID/version multisets, unchanged frozen prefixes, reachable relative links and external anchors, and passing `preflight.py`, reporting before/after default read bytes and physical lines; fall back to the built-in procedure on environment limits or layout incompatibility.
+
 ## Project-specific capability
 
 A project may add a domain Skill or plugin in its overlay. Write a capability card before installation:

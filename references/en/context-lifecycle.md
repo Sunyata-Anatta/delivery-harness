@@ -47,6 +47,8 @@ Before every state update, measure original and candidate physical lines and ori
 
 The 5 KiB and other-document size targets are soft; the existing H3 gate still governs 80 lines. Move duplicates and completed history first; retain necessary safety information that still exceeds a target, with its reason and next action. Never pack long lines, truncate or hide content, or report excess as a budget pass. If a hard gate still fails, keep it open instead of discarding safety information to pass.
 
+When compaction triggers on structural or historical bloat (over-budget state, process index, evidence summary or artifact README, duplicated facts, or active Markdown documents reaching `>= 15 KiB` or `>= 150` lines), route through [lossless document compaction](capability-routing.md#doc-compaction): prefer locally installed `doc-context-compaction`, still governed by this page's working-tree raw-byte, authority/quota, switch-order and recovery rules; when absent locally or failing, emit the explicit fallback line and run `#procedure` below directly without silent installation or blocking compaction.
+
 Process only materially changed files or actual historical burden. With no change, reuse the receipt without new timestamps, snapshots or maintenance logs; rerunning must produce zero diff. Total history may grow; the default reading set does not grow with batch count. Resume the main task within existing authority after compaction, without reconfirming covered actions; new authority still follows the existing gate.
 
 <a id="procedure"></a>
@@ -60,6 +62,8 @@ Process only materially changed files or actual historical burden. With no chang
 6. **Replace and record a minimal receipt.** Recheck original hashes, links/anchors, field continuity and document diffs before completing the switch. The receipt records only batch, source version, archive/check entry, changed files, before/after reading measurements, necessary exceptions and recovery. Keep detail in its batch record and only the latest receipt link in process. Normal compaction neither deletes originals/history nor requests already-covered authority again.
 
 Segment historical detail by phase/task/batch. The history index also serves on-demand routing; do not copy every batch summary into the active index. Keep exact original evidence and authority sources; a summary is an entry, not a substitute for the original approval.
+
+When `doc-context-compaction` is installed locally, its `audit_docs.py`, Patterns A/B/C/D, and `verify_compaction.py` may execute steps 1–6 above, provided step 2's working-tree raw-byte rule and steps 4–5's sole-state/quota/switch-order rules take precedence over `git show HEAD:`-only assumptions; when absent or limited, execute steps 1–6 directly with built-in and standard-library checks and record any verification limits in the receipt.
 
 <a id="recovery"></a>
 ## Authority continuity and failure recovery

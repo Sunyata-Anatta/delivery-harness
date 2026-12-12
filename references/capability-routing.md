@@ -45,6 +45,17 @@
 
 边界：图谱工具会把代码送出本机或运行时时，按数据边界核对授权，不满足就回退本地文本搜索并写明原因。安装或注册图谱 MCP 属于全局配置变更，按[提供者目录](capability-catalog.md#代码图谱)单独授权。本条没有机械检查，回退行是唯一的可见证据；第二次违反时按[H5](hard-constraints.md#h5)升级。
 
+<a id="doc-compaction"></a>
+## 文档无损压缩：doc-context-compaction
+
+触发：[收敛触发](context-lifecycle.md#triggers)命中且存在结构性历史膨胀（接入已有长文档、节点结束、交接、重复事实、`state.md` 超 80 行或 5120 字节 / 5 KiB、`process.md` / 证据摘要 / 产物 README 超软预算，或活跃台账、变更记录、过程日志、基线、经验或导航达到 `>= 15 KiB` 或 `>= 150` 行），或用户显式请求无损压缩与分片归档（如 `/doc-context-compaction`）。常规未超预算状态更新、无变化文档及将规则或证据改写为电报体速记的压缩不触发。
+
+动作：属于 `documents` 能力组的可选专长 Skill；调用前先核对运行时已暴露的 Skill 列表与项目覆盖层/Resolver，不预载正文、不假定本机已安装。本地已安装且可达时按需读取其 `SKILL.md`，执行热点与 `#anchor` 审计、A/B/C/D 分片与相对链接重写及 `verify_compaction.py` 校验，并全程服从 [context-lifecycle.md](context-lifecycle.md) 安全边界：未提交、未跟踪或无 Git 的工作树文件先按二进制保存工作树原字节与 SHA-256（不用 `git show HEAD:` 替代工作树原文）；保持 `state.md` 的 H3 三句话、H4 授权/作用域、已用/占用/剩余额度、未关闭门、未知结果、在途任务、恢复入口与围栏机读块（如 ```` ```preflight ````）完整；不改写已冻结的 `archive/` 或 `history/` 目录；先写其他文档、最后切换唯一 state，并运行 [preflight](preflight.md)；纯无损压缩不新增无关证据编号或无根据升级基线版本。
+
+缺失或失败：**缺失**指当前运行时未发现可调用的 `doc-context-compaction` Skill 且覆盖层无可用本地入口；此时不阻塞收敛、不静默安装、不编造安装来源或命令。只有项目覆盖层或 Resolver 声明了经核实来源时，才可按[提供者目录](capability-catalog.md#doc-context-compaction)与[门控](gates.md)单独请求安装授权；未知来源保持未安装。**失败或环境受限**（Skill 已安装但脚本或 Python 不可用、非 Git 工作区或文档结构不兼容）同样直接回退，不据此重装。任一回退均输出一行：`文档压缩 -> 内置收敛流程（context-lifecycle）；原因：<本地未安装 doc-context-compaction | 调用失败/环境受限：...>`，随后直接按 [context-lifecycle.md](context-lifecycle.md#procedure) 执行内置无损分片/归档与校验（审计体积与外部 `#anchor`、先存工作树原字节快照与 SHA-256 及历史说明、外移已关闭历史并重写相对链接与锚点、核验零事实丢失/链接可达/未改规则前缀、运行 `preflight.py`），如实记录校验限制且不得宣称已运行 `doc-context-compaction`。仅当用户明确将实际运行该 Skill 列为必需验收条件时保持该验收门未关闭。
+
+判据：原文 SHA-256、ID/版本号/SHA/规则与机读块、相对链接与外部锚点、`preflight.py` 全部通过，分别报告压缩前后默认读取字节与物理行；重复执行且无变化时保持零差异。
+
 ## 配置与提供者
 
 [配置合同](routing-configuration.md) 定义 profile、目录覆盖、候选顺序和新技能接入；沿用覆盖层 Resolver，详情过长才移到唯一 `routing.md`，不另造执行器。
@@ -59,6 +70,7 @@
 | 文档解析 / book-to-skill | 工具/Skill；维护者见目录 | 关键页核对 |
 | codebase-memory | MCP 配套 Skill；DeusData/codebase-memory-mcp | codegraph；仍不可用时按上方回退情形用文本搜索 |
 | codegraph | MCP；以运行时暴露的工具与来源为准 | codebase-memory；仍不可用时按上方回退情形用文本搜索 |
+| doc-context-compaction | Skill；以运行时已发现或覆盖层声明的已核实来源为准 | 按[文档无损压缩](#doc-compaction)写明回退行后改用内置 [context-lifecycle](context-lifecycle.md) 流程 |
 
 中文正文 -> humanizer-zh；非中文正文 -> humanizer；混合文本按段落分别路由。只处理事实核对后的正文，代码、日志、证据、引用保真；中文目标缺失只人工编辑，不静默转通用 Humanizer。
 

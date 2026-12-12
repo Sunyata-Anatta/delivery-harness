@@ -189,6 +189,46 @@ class CodeStructureRoute(unittest.TestCase):
                 self.assertIn("(capability-routing.md)", core)
 
 
+class DocCompactionRoute(unittest.TestCase):
+    def test_doc_compaction_routes_skill_and_defines_missing_fallback(self):
+        for language in LANGUAGES:
+            is_en = language == Path("en")
+            base = ROOT / "references" / language
+            routing = (base / "capability-routing.md").read_text(encoding="utf-8")
+            catalog = (base / "capability-catalog.md").read_text(encoding="utf-8")
+            lifecycle = (base / "context-lifecycle.md").read_text(encoding="utf-8")
+            config = (base / "routing-configuration.md").read_text(encoding="utf-8")
+            init = (base / "project-initialization.md").read_text(encoding="utf-8")
+            execution = (base / "execution.md").read_text(encoding="utf-8")
+            core = (base / "core.md").read_text(encoding="utf-8")
+            with self.subTest(language=str(language)):
+                self.assertIn("doc-compaction", anchors(routing))
+                self.assertIn("doc-context-compaction", anchors(catalog))
+                self.assertIn("doc-context-compaction", routing)
+                self.assertIn("(context-lifecycle.md)", routing)
+                self.assertIn("(capability-catalog.md#doc-context-compaction)", routing)
+                self.assertIn("git show", routing)
+                if is_en:
+                    self.assertIn("doc compaction -> built-in lifecycle procedure (context-lifecycle)", routing)
+                    self.assertIn("must not install silently", routing)
+                    self.assertIn("never invent", routing)
+                    self.assertIn("doc compaction", core)
+                else:
+                    self.assertIn("文档压缩 -> 内置收敛流程（context-lifecycle）", routing)
+                    self.assertIn("不静默安装", routing)
+                    self.assertIn("不编造", routing)
+                    self.assertIn("文档压缩", core)
+                self.assertIn("(capability-routing.md#doc-compaction)", lifecycle)
+                self.assertIn("doc-context-compaction", lifecycle)
+                self.assertRegex(config, r"doc-compaction[，,] ?optional \| doc-context-compaction")
+                self.assertIn("(context-lifecycle.md)", config)
+                self.assertIn("(capability-routing.md#doc-compaction)", init)
+                self.assertIn("(capability-routing.md#doc-compaction)", execution)
+                self.assertIn("(capability-routing.md)", core)
+                self.assertIn("context-lifecycle.md#triggers", core)
+                self.assertNotIn("(capability-catalog.md)", core)
+
+
 def report_sizes():
     print("Soft template targets only; exceeding them does not fail a check. Tokens are not measured.")
     budgets = {"harness-state": 80, "process-index": 30, "evidence-summary": 50, "artifact-readme": 30}

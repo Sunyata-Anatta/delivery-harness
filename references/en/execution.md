@@ -99,7 +99,7 @@ Checkable facts need verification time, probe/resolver, scope and limits; re-pro
 <a id="state-size"></a>
 ### State and document compaction
 
-Replace current summaries on every update. At node closure, handoff, adoption of long documents, an over-budget candidate or duplicated facts, follow [document lifecycle](context-lifecycle.md) for state, process index, evidence summary, artifact README and their sole sources. Keep this anchor for existing links; ownership, ordering, authority continuity and recovery are maintained only in that contract.
+Replace current summaries on every update. At node closure, handoff, adoption of long documents, an over-budget candidate or duplicated facts, follow [document lifecycle](context-lifecycle.md) for state, process index, evidence summary, artifact README and their sole sources; when structural lossless compaction triggers, route through [lossless document compaction](capability-routing.md#doc-compaction) to prefer local `doc-context-compaction` under lifecycle guardrails, or state the reason and fall back to the built-in procedure when absent locally. Keep this anchor for existing links; ownership, ordering, authority continuity and recovery are maintained only in that contract.
 
 State has soft targets of <=80 physical lines and preferably <=5 KiB; its token target is separately defined by the [runtime contract](runtime-installation.md#context-budget). Completed history goes to immutable batch records and process remains a short index. Verify originals before replacement instead of moving state history into another unbounded startup file. Necessary authority, unknown outcomes, open risks, in-flight work and recovery take precedence over size targets.
 
