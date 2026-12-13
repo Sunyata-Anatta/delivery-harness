@@ -5,7 +5,7 @@ This page defines the mechanical checks for delivery records and commits: record
 ## Purpose and boundaries
 
 - Read-only: it does not modify records, create substitute records, or write project files. The only write is the explicitly requested optional `--install-hook`.
-- Fifteen checks: a-i guard records and commits, j-o are the mechanical checks of the [hard constraints](hard-constraints.md) H1-H6; severity configurable as block or warn. Failures print repair suggestions; the executor fixes and re-runs.
+- Sixteen checks: a-i guard records and commits, j-o are the mechanical checks of the [hard constraints](hard-constraints.md) H1-H6, and p guards the per-update handoff prompt; severity configurable as block or warn. Failures print repair suggestions; the executor fixes and re-runs.
 - No network access. Secret scanning reports only file and type, never the matched value, and does not read sensitive sources outside the evidence slot.
 - Exit codes are CI-consumable; `--json` is the stable machine interface.
 - Not a substitute for independent review, real-evidence gates, human commit-object readback, a dedicated secret scanner, or historical coverage checks.
@@ -14,7 +14,7 @@ This page defines the mechanical checks for delivery records and commits: record
 
 | Event | Command | Notes |
 |---|---|---|
-| After every state update | Default command | Per [compaction triggers](context-lifecycle.md#triggers), inspect e's physical lines, original bytes and soft-budget warning; no automatic edits or substitute for recovery checks |
+| After every state update | Default command | Per [compaction triggers](context-lifecycle.md#triggers), inspect e's physical lines, original bytes and soft-budget warning, plus p for the handoff prompt; no automatic edits or substitute for recovery checks |
 | Before the first `git add` of this delivery | `python -B -X utf8 <skill>/references/preflight.py --root . --json` | Default mode inspects worktree and staged pending changes; block failures forbid staging |
 | After `git add`, before commit | Same command plus `--staged` | Checks only the index; the commit hook runs this mode too |
 | After the candidate message is final | Add `--message-file <file>` | Checks session/share links and agent trailers |
@@ -56,7 +56,11 @@ Discovery order: read `<root>/.delivery/preflight.json` first; when absent, read
 | `state.banned_tokens` | `→`, `=>`, `->`, `TBD`, `w/`, `&&` | Check j: shorthand banned from state prose (code spans excepted) |
 | `decisions.path` / `executors` | `.delivery/decisions.md` / `AGENTS.md`, `CLAUDE.md` | Check n: the decision register and executor files whose references are checked |
 | `branches.allowed` | `main`, `master` | Check o: local branches allowed to exist |
-| `checks.a` ... `checks.o` | `block` (`l` is `warn`) | Severity per check, `block` or `warn`; changes need a registered decision |
+| `handoff.enabled` | `"auto"` | Check p switch: `true`, `false` or `"auto"` (active when the file exists, non-default path/tracking is configured or tracked in Git; skips cleanly when absent in legacy repos) |
+| `handoff.path` | `.delivery/handoff.md` | Check p: handoff prompt path relative to project root |
+| `handoff.tracked` | `"auto"` | Check p: whether the handoff prompt is version-controlled; `auto` inspects the index and HEAD |
+| `handoff.max_lines` / `soft_max_bytes` | `0` / `4096` | Check p: handoff line hard limit (0 disables) and byte soft budget (warns on excess, 0 disables) |
+| `checks.a` ... `checks.p` | `block` (`l` is `warn`) | Severity per check, `block` or `warn`; changes to `a`-`o` need a registered decision |
 | `readback.ref` | `HEAD` | Commit inspected by check i |
 | `hook.python` | interpreter at install time | Python command used by the commit hook |
 
@@ -112,13 +116,14 @@ The exemptions file records exceptions where the record legitimately should not 
 | f | Scans staged (`--staged`) or pending file content; binary and oversized files are skipped | No match | Block failure; reports file and type only, never the value |
 | g | The candidate commit message from `--message-file` | No session/share/chat link and no `Claude-*`-style trailer | Block failure; reports type and line only, never the link |
 | h | `git var GIT_AUTHOR_IDENT`; the committer identity too when `check_committer` is set | Name exact, email equal case-insensitively | Block failure; when no identity policy is configured the check skips with a warning and the identity gate is not passed |
-| i | `--readback` reads the diff of `readback.ref` and the record blob | When the commit changes code paths, the record path must really change in that commit diff | Block failure; an untracked record skips with the documented limit |
+| i | `--readback` reads the diff of `readback.ref` and the record blob | When the commit changes code paths, the record path must really change in that commit diff; when `handoff.path` is active and tracked, it must also travel with code or record changes | Block failure; an untracked record skips with the documented limit |
 | j | [H3](hard-constraints.md#h3), [H4](hard-constraints.md#h4): reads the state file | Three-sentence section, complete sentences, no shorthand, identifiers with meanings; every authorization has "Applies to" and a "Not covered" line exists | Block failure; unfilled template placeholders count as empty |
 | k | [H1](hard-constraints.md#h1): evidence lines added or edited relative to `HEAD`, and the batch changes | Every line has a kind tag and date, review lines a round; a tweak-only batch adds no entry, bumps no baseline and creates no evidence file; a baseline bump needs a new entry or decision | Block failure |
 | l | [H1](hard-constraints.md#h1): evidence entries per date | No date touched by the batch exceeds `evidence.daily_limit` | Warn by default, as a prompt to review each entry |
 | m | [H2](hard-constraints.md#h2): the state's "Review rounds" section | The section exists; any line above round 2 names the owner | Block failure with a stop prompt |
 | n | [H5](hard-constraints.md#h5): decision register and executor files | Complete fields, no undecidable words, hard constraints have checks, second violations upgraded, cited IDs exist | Block failure; skip when the register does not exist |
 | o | [H6](hard-constraints.md#h6): local branches | All listed in `branches.allowed` | Block failure |
+| p | Checks `handoff.path` existence, readability/writability, non-empty body, zero unfilled `{{...}}` placeholders, secrets, same-batch freshness, and size | All pass when active; no placeholders, no secret hits, and updated in the same batch as code or state changes | Block failure (soft byte budget warns separately); skips explicitly when absent under `handoff.enabled="auto"` |
 
 ## Exit codes and --json
 
@@ -128,7 +133,7 @@ The exemptions file records exceptions where the record legitimately should not 
 | `1` | FAIL: at least one block-level failure | Equal to gate failure: do not stage, commit, push, or claim completion |
 | `2` | Usage or configuration error | Fix command, configuration, or Git environment and re-run; never guess a configuration to bypass |
 
-`--json` emits one object with fixed fields: `schema`, `tool`, `tool_version`, `mode`, `root`, `config_source`, `status` (`pass`/`fail`/`error`), `summary` (blocked/warned/skipped/passed), `checks` (ordered a-o, each with `severity`, `status`, `note`, `findings`), and `notes`. `findings` contains only `level`, `type`, `message`, `path`, `line`, `fix` and never any scanned value. Usage and configuration errors also emit JSON with `status` set to `error` and exit code 2.
+`--json` emits one object with fixed fields: `schema`, `tool`, `tool_version`, `mode`, `root`, `config_source`, `status` (`pass`/`fail`/`error`), `summary` (blocked/warned/skipped/passed), `checks` (ordered a-p, each with `severity`, `status`, `note`, `findings`), and `notes`. `findings` contains only `level`, `type`, `message`, `path`, `line`, `fix` and never any scanned value. Usage and configuration errors also emit JSON with `status` set to `error` and exit code 2.
 
 ```json
 {

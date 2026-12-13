@@ -131,6 +131,16 @@ class DocumentContract(unittest.TestCase):
                 self.assertTrue(skeleton.is_file(), f"Missing skeleton: {skeleton}")
                 self.assertEqual(template.read_bytes(), skeleton.read_bytes(), "State copy drift")
 
+    def test_handoff_template_matches_distributed_skeleton(self):
+        for language in LANGUAGES:
+            base = ROOT / "assets" / language
+            template = base / "handoff-prompt.template.md"
+            skeleton = base / "delivery-skeleton/.delivery/handoff.md"
+            with self.subTest(language=str(language)):
+                self.assertTrue(template.is_file(), f"Missing template: {template}")
+                self.assertTrue(skeleton.is_file(), f"Missing skeleton: {skeleton}")
+                self.assertEqual(template.read_bytes(), skeleton.read_bytes(), "Handoff copy drift")
+
     def test_lifecycle_navigation_and_compatibility(self):
         for language in LANGUAGES:
             base = ROOT / "references" / language
@@ -229,9 +239,34 @@ class DocCompactionRoute(unittest.TestCase):
                 self.assertNotIn("(capability-catalog.md)", core)
 
 
+class HandoffPromptContract(unittest.TestCase):
+    def test_both_languages_document_and_link_handoff_prompt(self):
+        for language in LANGUAGES:
+            is_en = language == Path("en")
+            base = ROOT / "references" / language
+            assets_base = ROOT / "assets" / language
+            readme = ROOT / ("README.en.md" if is_en else "README.md")
+            with self.subTest(language=str(language)):
+                self.assertIn("handoff-prompt.template.md", (base / "project-initialization.md").read_text(encoding="utf-8"))
+                self.assertIn("handoff-prompt.template.md", (base / "agent-config.md").read_text(encoding="utf-8"))
+                self.assertIn("handoff-prompt.template.md", (assets_base / "delivery-skeleton.template.md").read_text(encoding="utf-8"))
+                self.assertIn("{{HANDOFF_PROMPT_PATH}}", (assets_base / "project-overlay.template.md").read_text(encoding="utf-8"))
+                for path in (
+                    readme,
+                    base / "core.md",
+                    base / "execution.md",
+                    base / "gates.md",
+                    base / "context-lifecycle.md",
+                    base / "project-initialization.md",
+                    base / "preflight.md",
+                ):
+                    text = path.read_text(encoding="utf-8")
+                    self.assertIn(".delivery/handoff.md", text, str(path))
+
+
 def report_sizes():
     print("Soft template targets only; exceeding them does not fail a check. Tokens are not measured.")
-    budgets = {"harness-state": 80, "process-index": 30, "evidence-summary": 50, "artifact-readme": 30}
+    budgets = {"harness-state": 80, "handoff-prompt": 40, "process-index": 30, "evidence-summary": 50, "artifact-readme": 30}
     for language in LANGUAGES:
         for name, target in budgets.items():
             path = ROOT / "assets" / language / f"{name}.template.md"

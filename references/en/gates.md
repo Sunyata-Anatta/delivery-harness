@@ -117,7 +117,7 @@ Deterministic blocking belongs in the project's actual execution entry.
 <a id="write-back-check"></a>
 ### Write-back check
 
-Trigger: after writing or updating the sole active state, an evidence receipt, the process record, the overlay, or any formal record used as delivery evidence; before claiming completion, handing off, or committing.
+Trigger: after writing or updating the sole active state, the handoff prompt (default `.delivery/handoff.md`), an evidence receipt, the process record, the overlay, or any formal record used as delivery evidence; before claiming completion, handing off, or committing.
 
 Action: immediately read back the actual content just written instead of trusting the writing command's exit code, an editor save prompt, or a remembered draft.
 
@@ -138,7 +138,7 @@ Trigger: before the first `git add` for a delivery change. Action: confirm that 
 
 Trigger: before the first `git add` of this delivery change; before any completion, handoff, or release claim; on every commit once the optional commit hook is installed (`--staged --message-file`).
 
-Action: at the project root run the [mechanical preflight](preflight.md) (`python -B -X utf8 <skill>/references/preflight.py --root . --json`; add `--staged` before commit, `--message-file` for the candidate message, and `--readback` after commit) and check record availability, record-code batching, evidence links and numbers, baseline, record size, secrets, candidate message, and identity against the project configuration, plus the [hard constraints](hard-constraints.md) H1-H6 (checks j-o).
+Action: at the project root run the [mechanical preflight](preflight.md) (`python -B -X utf8 <skill>/references/preflight.py --root . --json`; add `--staged` before commit, `--message-file` for the candidate message, and `--readback` after commit) and check record availability, record-code batching, evidence links and numbers, baseline, record size, secrets, candidate message, and identity against the project configuration, plus the [hard constraints](hard-constraints.md) H1-H6 (checks j-o) and handoff prompt availability, placeholder-free content, same-batch freshness, and secret cleanliness (check p).
 
 Criterion: exit code 0 with no block-level failure. Register every warn and skip; skips such as a missing identity policy or a record outside version control do not pass their gates.
 

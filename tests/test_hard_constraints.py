@@ -112,8 +112,8 @@ class Repo:
         self.git("commit", "-q", "-m", message)
         return self.git("rev-parse", "HEAD")
 
-    def preflight(self):
-        proc = subprocess.run([sys.executable, "-B", "-X", "utf8", str(PREFLIGHT), "--root", str(self.path), "--json"],
+    def preflight(self, *args):
+        proc = subprocess.run([sys.executable, "-B", "-X", "utf8", str(PREFLIGHT), "--root", str(self.path), *args, "--json"],
                               capture_output=True, text=True, encoding="utf-8")
         payload = json.loads(proc.stdout)
         return proc.returncode, {item["id"]: item for item in payload["checks"]}
@@ -468,6 +468,148 @@ class CompactionContract(unittest.TestCase):
             after = {p.relative_to(root): (p.read_bytes(), p.stat().st_mtime_ns)
                      for p in root.rglob("*") if p.is_file()}
             self.assertEqual(after, before)
+
+
+GOOD_HANDOFF = (
+    "# Handoff 提示词\n\n"
+    "> 本文件在每次更新唯一活动状态时原位替换。\n\n"
+    "## 交接元数据\n\n"
+    "- 对应状态：`.delivery/state.md`（更新：demo-1）\n"
+    "- 当前节点：登录页修复；状态：等证据。\n"
+    "- 恢复入口：`.delivery/state.md`\n\n"
+    "## 可直接粘贴的 Handoff 提示词\n\n"
+    "```text\n"
+    "请使用 delivery-harness 接续当前工作，先读 .delivery/overlay.md 与 .delivery/state.md。\n"
+    "当前进度：登录页修复已完成，等待第一轮复审。\n"
+    "唯一目标与下一步：核验复审结论并决定是否合并主线。\n"
+    "```\n"
+)
+
+
+@unittest.skipUnless(shutil.which("git"), "git is required")
+class HandoffPromptDemo(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Repo(Path(self.tmp.name))
+        self.repo.config()
+        self.repo.state()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_legacy_repo_skips_when_auto_and_absent_then_blocks_when_enabled(self):
+        code, checks = self.repo.preflight()
+        self.assertEqual((code, checks["p"]["status"]), (0, "skip"))
+        self.repo.config(handoff={"enabled": True})
+        code, checks = self.repo.preflight()
+        self.assertEqual((code, checks["p"]["status"]), (1, "fail"))
+        self.assertIn("handoff-missing", kinds(checks["p"]))
+
+    def test_raw_templates_fail_placeholders_then_pass_when_filled(self):
+        for language in ("", "en"):
+            with self.subTest(language=language or "zh"):
+                self.repo.write(
+                    ".delivery/handoff.md",
+                    (ROOT / "assets" / language / "handoff-prompt.template.md").read_text(encoding="utf-8"),
+                )
+                code, checks = self.repo.preflight()
+                self.assertEqual((code, checks["p"]["status"]), (1, "fail"))
+                self.assertIn("handoff-placeholder", kinds(checks["p"]))
+        self.repo.write(".delivery/handoff.md", GOOD_HANDOFF)
+        code, checks = self.repo.preflight()
+        self.assertEqual((code, checks["p"]["status"]), (0, "pass"), checks["p"]["findings"])
+
+    def test_tracked_handoff_must_travel_with_code_and_state_including_readback(self):
+        self.repo.write(".delivery/handoff.md", GOOD_HANDOFF)
+        self.repo.write("src/app.py", "print('v1')\n")
+        self.repo.commit("baseline")
+        self.repo.write("src/app.py", "print('v2')\n")
+        self.repo.state(evidence=evidence_lines(1))
+        code, checks = self.repo.preflight()
+        self.assertEqual((code, checks["p"]["status"]), (1, "fail"))
+        self.assertIn("handoff-not-in-batch", kinds(checks["p"]))
+        self.repo.commit("missing handoff commit")
+        code, checks = self.repo.preflight("--readback")
+        self.assertEqual((code, checks["i"]["status"]), (1, "fail"))
+        self.assertIn("readback-handoff-missing", kinds(checks["i"]))
+
+        self.repo.write("src/app.py", "print('v3')\n")
+        self.repo.state(evidence=evidence_lines(2))
+        self.repo.write(".delivery/handoff.md", GOOD_HANDOFF.replace("demo-1", "demo-2"))
+        code, checks = self.repo.preflight()
+        self.assertEqual((code, checks["p"]["status"]), (0, "pass"))
+        self.repo.commit("complete batch with handoff")
+        code, checks = self.repo.preflight("--readback")
+        self.assertEqual((code, checks["i"]["status"]), (0, "pass"))
+
+    def test_untracked_handoff_checks_staleness_secrets_and_soft_budget(self):
+        self.repo.config(handoff={"enabled": True, "tracked": False})
+        self.repo.write(".delivery/handoff.md", GOOD_HANDOFF)
+        self.repo.write("src/app.py", "print('v1')\n")
+        self.repo.commit("baseline")
+        handoff_file = self.repo.path / ".delivery" / "handoff.md"
+        old_ts = handoff_file.stat().st_mtime - 60
+        os.utime(handoff_file, (old_ts, old_ts))
+        self.repo.write("src/app.py", "print('v2')\n")
+        code, checks = self.repo.preflight()
+        self.assertEqual((code, checks["p"]["status"]), (1, "fail"))
+        self.assertIn("handoff-stale", kinds(checks["p"]))
+
+        self.repo.state(evidence=evidence_lines(1))
+        fake_secret = "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2"
+        self.repo.write(".delivery/handoff.md", GOOD_HANDOFF + "\n" + fake_secret + "\n")
+        code, checks = self.repo.preflight()
+        self.assertEqual((code, checks["p"]["status"]), (1, "fail"))
+        self.assertIn("handoff-secret", kinds(checks["p"]))
+        self.assertNotIn(fake_secret, json.dumps(checks["p"]))
+
+        self.repo.write(".delivery/handoff.md", GOOD_HANDOFF + ("x" * 4200) + "\n")
+        code, checks = self.repo.preflight()
+        self.assertEqual((code, checks["p"]["status"]), (0, "warn"))
+        self.assertIn("handoff-soft-byte-budget", kinds(checks["p"]))
+
+        # Updating untracked state.md without updating untracked handoff.md must fail staleness.
+        self.repo.write(".delivery/handoff.md", GOOD_HANDOFF)
+        handoff_file = self.repo.path / ".delivery" / "handoff.md"
+        old_ts = handoff_file.stat().st_mtime - 60
+        os.utime(handoff_file, (old_ts, old_ts))
+        self.repo.config(record={"path": ".delivery/state.md", "tracked": False},
+                         handoff={"enabled": True, "tracked": False})
+        self.repo.state(evidence=evidence_lines(2))
+        code, checks = self.repo.preflight()
+        self.assertEqual((code, checks["p"]["status"]), (1, "fail"))
+        self.assertIn("handoff-stale", kinds(checks["p"]))
+        self.repo.write(".delivery/handoff.md", GOOD_HANDOFF)
+        code, checks = self.repo.preflight()
+        self.assertEqual((code, checks["p"]["status"]), (0, "pass"))
+
+    def test_minor_batch_detection_and_prompt_body_edges(self):
+        self.repo.write("web/style.css", "a { color: red; }\n")
+        self.repo.write(".delivery/handoff.md", GOOD_HANDOFF)
+        self.repo.commit("baseline")
+        self.repo.write("web/style.css", "a { color: blue; }\n")
+        self.repo.state(evidence="- E1 [变更] 2026-10-25 按钮颜色调整；[回执](artifacts/r.md)。\n")
+        self.repo.write(".delivery/handoff.md", GOOD_HANDOFF.replace("demo-1", "demo-2"))
+        _, checks = self.repo.preflight()
+        self.assertIn("minor-batch-evidence", kinds(checks["k"]))
+
+        self.repo.state()
+        self.repo.write(".delivery/handoff.md", "# Handoff\n\n> note\n\n```text\n\n```\n")
+        _, checks = self.repo.preflight()
+        self.assertIn("handoff-prompt-empty", kinds(checks["p"]))
+
+        self.repo.write(".delivery/handoff.md", "# Handoff\n\n```text\n<!-- delivery-harness:start -->\n```\n")
+        code, checks = self.repo.preflight()
+        self.assertEqual((code, checks["p"]["status"]), (0, "pass"), checks["p"]["findings"])
+
+        # Deleting tracked handoff.md in a code commit must fail readback.
+        self.repo.git("rm", "-f", "-q", ".delivery/handoff.md")
+        self.repo.write("src/app.py", "print('after drop')\n")
+        self.repo.state(evidence=evidence_lines(1))
+        self.repo.commit("drop handoff")
+        code, checks = self.repo.preflight("--readback")
+        self.assertEqual((code, checks["i"]["status"]), (1, "fail"))
+        self.assertIn("readback-handoff-missing", kinds(checks["i"]))
 
 
 if __name__ == "__main__":

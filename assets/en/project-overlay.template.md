@@ -14,6 +14,7 @@ Keep active state in sole state, fixed observations in evidence, history in proc
 - Accepted specification: {{ACCEPTED_SPEC}}
 - Execution plan: {{EXECUTION_PLAN}}
 - Active state: `{{ACTIVE_STATE_PATH}}` (sole pointer; use `.delivery/state.md` for the default layout)
+- Handoff prompt: `{{HANDOFF_PROMPT_PATH}}` (default `.delivery/handoff.md`; replaced in place on every active-state update; never widens authority or replaces state or measured evidence)
 - Navigation: `{{PROJECT_MAP_PATH}}` (default `PROJECTMAP.md`; skeleton and on-demand entries, never recursively expanded)
 - Rule entries: {{RULE_CLAUSE_ENTRIES}} (source paths and scope/sections; reference existing clauses instead of copying them)
 - Formal-record contract (when applicable): {{FORMAL_RECORD_CONTRACT_ENTRY}} (sole entry for sources/scope, semantic roles, writers/timing, phase criteria, readback and recovery; no current results)
@@ -31,6 +32,7 @@ Keep adoption/conformance, commit findings, errors, options/choice and supportin
 ## Storage
 Root: `.delivery/`
 - Active state: use the sole pointer above; version by default, with recovery location and verification for privacy deviations
+- Handoff prompt: use the sole pointer above, replace in place on every active-state update, and version by default; never maintain a second active state
 - `uploads/`: approved short-term user inputs, unchanged
 - `artifacts/<task>/tmp/`: disposable/rebuildable intermediates and one-off test resources; register cleanup conditions
 - `artifacts/<task>/retained/`: demos, images/documents/audio/video and manual-test materials needed for delivery or retention; no automatic cleanup

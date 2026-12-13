@@ -5,7 +5,7 @@
 ## 用途与边界
 
 - 只读运行：不修改记录、不创建替代记录、不写项目文件；唯一写操作是显式请求的可选 `--install-hook`。
-- 覆盖十五项检查：a–i 守记录与提交，j–o 是[硬约束](hard-constraints.md) H1–H6 的机械检查；严重级别可配为 block 或 warn；失败输出修复建议，由执行者修复后重跑。
+- 覆盖十六项检查：a–i 守记录与提交，j–o 是[硬约束](hard-constraints.md) H1–H6 的机械检查，p 守每次状态更新同步的 Handoff 提示词；严重级别可配为 block 或 warn；失败输出修复建议，由执行者修复后重跑。
 - 不联网；秘密扫描只报告“文件+类型”，绝不回显匹配值；不读取证据槽之外的敏感来源。
 - 退出码可被 CI 消费，`--json` 是稳定的机器接口。
 - 不替代：独立审阅、真实证据门、提交对象回读的人工判断、专用秘密扫描器与历史覆盖检查。
@@ -14,7 +14,7 @@
 
 | 事件 | 命令 | 说明 |
 |---|---|---|
-| 每次状态更新后 | 默认命令 | 按[收敛触发](context-lifecycle.md#triggers)检查 e 的物理行、原字节及软预算告警；不自动整理或替代恢复校验 |
+| 每次状态更新后 | 默认命令 | 按[收敛触发](context-lifecycle.md#triggers)检查 e 的物理行、原字节及软预算告警，并由 p 检查 Handoff 提示词；不自动整理或替代恢复校验 |
 | 本次交付首次 `git add` 前 | `python -B -X utf8 <skill>/references/preflight.py --root . --json` | 默认模式查看工作区与暂存区待提交变更；有 block 失败不得暂存 |
 | `git add` 后、提交前 | 同上加 `--staged` | 只检查索引；提交 hook 也运行此模式 |
 | 候选提交消息定稿后 | 加 `--message-file <文件>` | 检查会话/分享链接与 agent trailer |
@@ -56,7 +56,11 @@
 | `state.banned_tokens` | `→`、`=>`、`->`、`TBD`、`w/`、`&&` | 检查 j：状态正文禁用的速记（代码片段除外） |
 | `decisions.path` / `executors` | `.delivery/decisions.md` / `AGENTS.md`、`CLAUDE.md` | 检查 n：决策登记与需核对引用的执行文件 |
 | `branches.allowed` | `main`、`master` | 检查 o：允许存在的本地分支 |
-| `checks.a` … `checks.o` | `block`（`l` 为 `warn`） | 每项检查的严重级别，可取 `block` 或 `warn`；调整须有决策登记 |
+| `handoff.enabled` | `"auto"` | 检查 p 开关：`true`、`false` 或 `"auto"`（有文件、已配置非默认路径/跟踪策略或已入库时启用，旧项目缺失时兼容跳过） |
+| `handoff.path` | `.delivery/handoff.md` | 检查 p：Handoff 提示词文件相对路径 |
+| `handoff.tracked` | `"auto"` | 检查 p：Handoff 提示词是否在版本控制；`auto` 依据索引与 HEAD 判断 |
+| `handoff.max_lines` / `soft_max_bytes` | `0` / `4096` | 检查 p：Handoff 提示词物理行上限（0 关闭）与字节软预算（超出告警，0 关闭） |
+| `checks.a` … `checks.p` | `block`（`l` 为 `warn`） | 每项检查的严重级别，可取 `block` 或 `warn`；`a`–`o` 调整须有决策登记 |
 | `readback.ref` | `HEAD` | 检查 i 要回读的提交 |
 | `hook.python` | 安装时的解释器 | 提交 hook 使用的 Python 命令 |
 
@@ -112,13 +116,14 @@
 | f | 扫描暂存（`--staged`）或待提交文件内容，二进制与超大文件跳过 | 无命中 | block 失败；只报文件与类型，绝不回显值 |
 | g | `--message-file` 的候选提交消息 | 无会话/分享/聊天链接，无 `Claude-*` 类 trailer | block 失败；只报类型与行号，不回显链接 |
 | h | `git var GIT_AUTHOR_IDENT`，配置 `check_committer` 时另查提交者身份 | name 精确、email 大小写不敏感一致 | block 失败；未配置身份策略时 skip 并告警，不构成身份门通过 |
-| i | `--readback` 读取 `readback.ref` 提交的 diff 与记录 blob | 提交含代码变更时记录路径必须在提交 diff 中真实变更 | block 失败；untracked 记录无法回读时 skip 并写明局限 |
+| i | `--readback` 读取 `readback.ref` 提交的 diff 与记录 blob | 提交含代码变更时记录路径必须在提交 diff 中真实变更；若同时启用并跟踪 `handoff.path`，代码或记录变更时 Handoff 路径也须同批变更 | block 失败；untracked 记录无法回读时 skip 并写明局限 |
 | j | [H3](hard-constraints.md#h3)、[H4](hard-constraints.md#h4)：读状态文件 | 三句话段、完整句子、无速记、编号带含义；授权段每条有「适用」，并有「不在该授权内」 | block 失败；未填写的模板占位符按空值处理 |
 | k | [H1](hard-constraints.md#h1)：相对 `HEAD` 的新增或改动证据行与本批改动 | 每行有类别标签与日期，复审行有轮次；纯微调批次不加条目、不升基线、不建证据文件；基线改版须有新条目或新决策 | block 失败 |
 | l | [H1](hard-constraints.md#h1)：按日期统计证据条目 | 本批涉及的日期都不超过 `evidence.daily_limit` | 默认 warn，作为逐条复核提示 |
 | m | [H2](hard-constraints.md#h2)：状态的「复审轮次」段 | 段落存在；轮次大于 2 的行写明负责人点名 | block 失败并提示停下 |
 | n | [H5](hard-constraints.md#h5)：决策登记与执行文件 | 字段齐全、无不可判定词、硬约束有检查、第二次违反已升级、引用的编号存在 | block 失败；登记文件不存在时 skip |
 | o | [H6](hard-constraints.md#h6)：本地分支 | 全部在 `branches.allowed` 中 | block 失败 |
+| p | 检查 `handoff.path` 存在性、读写、非空正文、无未填 `{{...}}` 占位、秘密扫描、与代码/状态同批同步及体量 | 启用时全部满足；无未填占位、无秘密命中且代码或状态变更时同批更新 | block 失败（超 `soft_max_bytes` 单列 warn）；旧项目在 `auto` 模式下缺失文件时显式 skip |
 
 ## 退出码与 --json
 
@@ -128,7 +133,7 @@
 | `1` | FAIL：至少一项 block 级失败 | 等同对应门失败：不得暂存、提交、推送或宣告完成 |
 | `2` | 用法或配置错误 | 修复命令、配置或 Git 环境后重跑；不得用猜测配置绕过 |
 
-`--json` 输出单个对象，字段固定：`schema`、`tool`、`tool_version`、`mode`、`root`、`config_source`、`status`（`pass`/`fail`/`error`）、`summary`（blocked/warned/skipped/passed）、`checks`（按 a–o 排列，含 `severity`、`status`、`note`、`findings`）、`notes`。`findings` 只含 `level`、`type`、`message`、`path`、`line`、`fix`，不包含任何被扫描到的值。用法或配置错误时同样输出 JSON，`status` 为 `error`，退出码 2。
+`--json` 输出单个对象，字段固定：`schema`、`tool`、`tool_version`、`mode`、`root`、`config_source`、`status`（`pass`/`fail`/`error`）、`summary`（blocked/warned/skipped/passed）、`checks`（按 a–p 排列，含 `severity`、`status`、`note`、`findings`）、`notes`。`findings` 只含 `level`、`type`、`message`、`path`、`line`、`fix`，不包含任何被扫描到的值。用法或配置错误时同样输出 JSON，`status` 为 `error`，退出码 2。
 
 ```json
 {

@@ -48,6 +48,7 @@ policy:
 | `assets/restricted-runtime-entry.block.template.md` | OpenClaw、Hermes 或其他有持久项目指令面的主机 | 先把 `{{RUNTIME_INSTRUCTION_FILE}}` 替换为运行时确认会读取的文件名，再只复制标记块；没有此类指令面就不用 | 为非 `AGENTS.md` / `CLAUDE.md` 指令面提供最小入口；不能用一个不会被读取的占位文件冒充自动载入 |
 | `assets/delivery-skeleton.template.md` | 初始化项目的 Agent | 按文档复制同语言 `delivery-skeleton/.delivery/` 实体目录；已有 `.delivery/` 时执行增量安全合并，不复制这份说明文件本身 | 生成项目状态、忽略规则和三个可追踪空目录占位；二次执行必须零差异 |
 | `assets/harness-state.template.md` | 项目 `.delivery/state.md` | 仅在状态文件不存在时作为同语言占位来源；通常已包含在完整骨架中 | 记录当前节点、有效授权、当前门、未知/在途事项与恢复，是动态状态唯一事实源 |
+| `assets/handoff-prompt.template.md` | 项目 `.delivery/handoff.md` | 初始化或模板缺失时作为同语言占位来源，每次更新活动状态时原位替换 | 保存可直接复制粘贴给新会话或另一位 Agent 的交接提示词；不作为第二份状态、不扩大授权 |
 | `assets/project-overlay.template.md` | 项目 Agent 与维护者 | 复制到项目实际使用的文档或规则目录，删除无关占位并填写稳定事实 | 保存项目命令、长期授权策略、门定义、分发面定义、Resolver 及证据/lessons 唯一入口；不复制活动状态或实测结果 |
 | `assets/process-index.template.md` | 项目过程索引 | 有内容时创建，已有同职责记录原位适配 | 重要历史节点、最新整理回执及按需历史入口；替换短索引，不累加全文 |
 | `assets/evidence-summary.template.md` | 项目唯一证据摘要 | 有结果时建立，原始回执按批次保留 | 结果、范围、限制与精确回执入口；旧摘要归档后替换 |

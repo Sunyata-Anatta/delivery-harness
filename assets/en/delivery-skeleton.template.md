@@ -7,6 +7,7 @@ For existing-directory checks, parent-ignore handling, the merge matrix, and ver
 The skeleton contains:
 
 - [`state.md`](delivery-skeleton/.delivery/state.md): a project-tracked active-state placeholder to fill and maintain;
+- [`handoff.md`](delivery-skeleton/.delivery/handoff.md): a copy-pasteable handoff prompt placeholder replaced in place on every state update (standalone template: [handoff prompt template](handoff-prompt.template.md));
 - [`.gitignore`](delivery-skeleton/.delivery/.gitignore): ignores evidence-slot contents while retaining directory placeholders;
 - [`uploads/.gitkeep`](delivery-skeleton/.delivery/uploads/.gitkeep): placeholder for immutable user inputs;
 - [`artifacts/.gitkeep`](delivery-skeleton/.delivery/artifacts/.gitkeep): placeholder for generated artifacts, test materials and evidence;

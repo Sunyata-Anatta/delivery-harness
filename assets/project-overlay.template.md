@@ -16,6 +16,7 @@
 - 已接受规格：{{ACCEPTED_SPEC}}
 - 执行计划：{{EXECUTION_PLAN}}
 - 活动状态：`{{ACTIVE_STATE_PATH}}`（唯一指针；默认布局填 `.delivery/state.md`）
+- Handoff 提示词：`{{HANDOFF_PROMPT_PATH}}`（默认 `.delivery/handoff.md`；每次更新活动状态时原位替换，不扩大授权、不替代状态或实测）
 - 导航：`{{PROJECT_MAP_PATH}}`（默认 `PROJECTMAP.md`；骨架与按需导引，不递归展开）
 - 规约入口：{{RULE_CLAUSE_ENTRIES}}（来源路径及适用范围/章节；已有规则只引用，不复制正文）
 - 正式记录契约（适用时）：{{FORMAL_RECORD_CONTRACT_ENTRY}}（唯一入口；来源/作用域、语义角色、写入方与时机、阶段判据、回读及恢复，不存当前结果）
@@ -34,6 +35,7 @@
 
 存放根：`.delivery/`（默认名，改名后在此写明）
 - 活动状态：使用上方唯一指针，默认进版本控制；隐私偏离需登记可恢复位置和验证方法
+- Handoff 提示词：使用上方唯一指针，每次更新活动状态时原位替换，默认进版本控制；不作为第二份状态
 - `uploads/`：获准留存的短期用户输入，只入不改
 - `artifacts/<task>/tmp/`：可丢弃/可重建中间物、一次性测试资源；登记清理条件
 - `artifacts/<task>/retained/`：需交付或长期保留的 demo、图文音视频与人工测试材料；不自动清理

@@ -2,9 +2,9 @@
 """Delivery Harness preflight: mechanical checks for records and commits.
 
 A single-file, standard-library tool for Python 3.9+. Checks a-i guard records
-and commits; checks j-o are the hard constraints H1-H6. It reads the project
-record, the Git index/worktree and candidate commit metadata; it never edits
-project records. The only write it can perform is the optional commit-msg hook
+and commits; checks j-o are the hard constraints H1-H6; check p guards the
+per-update handoff prompt. It reads the project record, handoff prompt, the Git
+index/worktree and candidate commit metadata; it never edits project records. The only write it can perform is the optional commit-msg hook
 requested explicitly with --install-hook.
 
 Exit codes: 0 = pass (warnings/skips allowed), 1 = blocked failure,
@@ -49,6 +49,7 @@ CHECK_TITLES = {
     "m": "independent reviews of one change stop at round two unless the owner names a third",
     "n": "rule decisions are traceable and mechanically checkable",
     "o": "work stays on the main line: no new local branches",
+    "p": "handoff prompt exists, is filled, travels with updates, and is secret-clean",
 }
 
 DEFAULT_CODE_PATHS = [
@@ -179,6 +180,13 @@ def default_config() -> dict:
         },
         "decisions": {"path": ".delivery/decisions.md", "executors": ["AGENTS.md", "CLAUDE.md"]},
         "branches": {"allowed": ["main", "master"]},
+        "handoff": {
+            "enabled": "auto",
+            "path": ".delivery/handoff.md",
+            "tracked": "auto",
+            "max_lines": 0,
+            "soft_max_bytes": 4096,
+        },
         "checks": dict({key: "block" for key in CHECK_TITLES}, l="warn"),
         "readback": {"ref": "HEAD"},
         "hook": {"python": None},
@@ -344,6 +352,26 @@ def validate_config(cfg: dict) -> list:
     _expect(cfg["hook"], dict, "hook")
     if cfg["hook"].get("python") is not None:
         _expect(cfg["hook"]["python"], str, "hook.python")
+
+    handoff = cfg["handoff"]
+    _expect(handoff, dict, "handoff")
+    _expect(handoff.get("enabled"), (bool, str), "handoff.enabled")
+    if isinstance(handoff["enabled"], str) and handoff["enabled"] != "auto":
+        raise ConfigError('handoff.enabled must be true, false or "auto"')
+    _expect(handoff.get("path"), str, "handoff.path")
+    if not handoff["path"].strip():
+        raise ConfigError("handoff.path must not be empty")
+    _expect(handoff.get("tracked"), (bool, str), "handoff.tracked")
+    if isinstance(handoff["tracked"], str) and handoff["tracked"] != "auto":
+        raise ConfigError('handoff.tracked must be true, false or "auto"')
+    for field in ("max_lines", "soft_max_bytes"):
+        value = handoff.get(field)
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ConfigError(f"handoff.{field} must be int")
+        if value < 0:
+            raise ConfigError(f"handoff.{field} must be >= 0")
+    if path_key(norm_rel(handoff["path"])) == path_key(norm_rel(record["path"])):
+        raise ConfigError("handoff.path must differ from record.path")
     return notes
 
 
@@ -829,6 +857,31 @@ def parse_exemptions(text: str):
     return entries
 
 
+def _filter_exempted_paths(root: Path, cfg: dict, code_paths):
+    exemptions_path = root / norm_rel(cfg["exemptions"]["path"])
+    if not exemptions_path.is_file():
+        return list(code_paths), []
+    try:
+        entries = parse_exemptions(exemptions_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):
+        entries = []
+    if not entries:
+        return list(code_paths), []
+    uncovered = []
+    for path in code_paths:
+        hit = False
+        for pattern, _ in entries:
+            try:
+                if glob_regex(pattern).match(path_key(path)):
+                    hit = True
+                    break
+            except ConfigError:
+                continue
+        if not hit:
+            uncovered.append(path)
+    return uncovered, entries
+
+
 def check_same_batch(root: Path, cfg: dict, git: Git, staged: bool) -> dict:
     severity = cfg["checks"]["b"]
     record_rel = norm_rel(cfg["record"]["path"])
@@ -877,49 +930,32 @@ def check_same_batch(root: Path, cfg: dict, git: Git, staged: bool) -> dict:
                 )
             )
     if findings:
-        exemptions_path = root / norm_rel(cfg["exemptions"]["path"])
-        if exemptions_path.is_file():
-            try:
-                entries = parse_exemptions(exemptions_path.read_text(encoding="utf-8"))
-            except (OSError, UnicodeDecodeError):
-                entries = []
-            if entries:
-                uncovered = []
-                for path in code_paths:
-                    hit = None
-                    for pattern, reason in entries:
-                        try:
-                            if glob_regex(pattern).match(path_key(path)):
-                                hit = pattern
-                                break
-                        except ConfigError:
-                            continue
-                    if hit is None:
-                        uncovered.append(path)
-                if not uncovered:
-                    note = "code changes covered by exemption file: " + " ".join(sorted({pattern for pattern, _ in entries}))[:300]
-                    if tracked:
-                        findings = [
-                            finding(
-                                "warn",
-                                "record-exempt",
-                                "the record gap is exempted by the configuration's exemptions file; the reason must also be in the batch receipt",
-                                path=record_rel,
-                                fix="keep the exemption scoped to this batch and record the reason",
-                            )
-                        ]
-                    else:
-                        findings = []
-                    return result("b", severity, findings, note=note)
-                findings.append(
-                    finding(
-                        "block",
-                        "record-not-in-batch",
-                        f"{len(uncovered)} code path(s) are not covered by the exemptions file",
-                        path=record_rel,
-                        fix="add a `- <glob> — <reason>` line for each uncovered path, or include the record in this batch",
-                    )
+        uncovered, entries = _filter_exempted_paths(root, cfg, code_paths)
+        if entries:
+            if not uncovered:
+                note = "code changes covered by exemption file: " + " ".join(sorted({pattern for pattern, _ in entries}))[:300]
+                if tracked:
+                    findings = [
+                        finding(
+                            "warn",
+                            "record-exempt",
+                            "the record gap is exempted by the configuration's exemptions file; the reason must also be in the batch receipt",
+                            path=record_rel,
+                            fix="keep the exemption scoped to this batch and record the reason",
+                        )
+                    ]
+                else:
+                    findings = []
+                return result("b", severity, findings, note=note)
+            findings.append(
+                finding(
+                    "block",
+                    "record-not-in-batch",
+                    f"{len(uncovered)} code path(s) are not covered by the exemptions file",
+                    path=record_rel,
+                    fix="add a `- <glob> — <reason>` line for each uncovered path, or include the record in this batch",
                 )
+            )
     note = None
     if not tracked:
         note = "untracked record: freshness checked by modification time (same-machine batch only)"
@@ -1424,6 +1460,10 @@ def check_identity(root: Path, cfg: dict, git: Git) -> dict:
     return result("h", severity, findings, note="identity policy compared")
 
 
+def _is_deleted(kind: str, staged: bool) -> bool:
+    return kind == "D" if staged else ("D" in kind)
+
+
 def check_readback(root: Path, cfg: dict, git: Git) -> dict:
     severity = cfg["checks"]["i"]
     ref = cfg["readback"]["ref"]
@@ -1432,12 +1472,7 @@ def check_readback(root: Path, cfg: dict, git: Git) -> dict:
         raise UsageError(f"cannot resolve readback ref {ref!r} to a commit")
     short = sha[:12]
     record_rel = norm_rel(cfg["record"]["path"])
-    if git.run("cat-file", "-e", f"{sha}:{record_rel}").returncode != 0:
-        return skip(
-            "i",
-            severity,
-            f"record is not version-controlled at {ref}; commit-diff readback is not applicable (documented limit)",
-        )
+    record_tracked_in_commit = git.run("cat-file", "-e", f"{sha}:{record_rel}").returncode == 0
     parents = git.parents(sha)
     if parents:
         changed = []
@@ -1445,6 +1480,25 @@ def check_readback(root: Path, cfg: dict, git: Git) -> dict:
             changed.extend(git.changed_between(parent, sha))
     else:
         changed = git.commit_files(sha)
+    handoff_rel = norm_rel(cfg["handoff"]["path"])
+    handoff_key = path_key(handoff_rel)
+    handoff_in_commit = git.run("cat-file", "-e", f"{sha}:{handoff_rel}").returncode == 0
+    handoff_in_diff = any(path_key(path) == handoff_key for _, path, _ in changed)
+    handoff_active = (
+        cfg["handoff"]["enabled"] is not False
+        and cfg["handoff"]["tracked"] is not False
+        and (
+            handoff_in_commit
+            or handoff_in_diff
+            or (cfg["handoff"]["enabled"] is True and cfg["handoff"]["tracked"] is True)
+        )
+    )
+    if not record_tracked_in_commit and not handoff_active:
+        return skip(
+            "i",
+            severity,
+            f"record is not version-controlled at {ref}; commit-diff readback is not applicable (documented limit)",
+        )
     cache = {}
     code_paths = _code_paths(changed, cfg, cache)
     record_key = path_key(record_rel)
@@ -1452,7 +1506,7 @@ def check_readback(root: Path, cfg: dict, git: Git) -> dict:
         path_key(path) == record_key and kind != "D" for kind, path, _ in changed
     )
     findings = []
-    if code_paths and not record_changed:
+    if record_tracked_in_commit and code_paths and not record_changed:
         findings.append(
             finding(
                 "block",
@@ -1462,7 +1516,23 @@ def check_readback(root: Path, cfg: dict, git: Git) -> dict:
                 fix="reconcile the record within authorized scope and re-check; do not claim completion from a staged-only record",
             )
         )
+    if handoff_active:
+        handoff_changed = any(
+            path_key(path) == handoff_key and kind != "D" for kind, path, _ in changed
+        )
+        if (code_paths or record_changed) and not handoff_changed:
+            findings.append(
+                finding(
+                    "block",
+                    "readback-handoff-missing",
+                    f"commit {short} changes code or record but not the tracked handoff prompt",
+                    path=handoff_rel,
+                    fix="update and commit the handoff prompt alongside the code/state change",
+                )
+            )
     note = f"commit {short} inspected ({len(changed)} changed path(s))"
+    if not record_tracked_in_commit:
+        note += "; record is untracked at ref"
     return result("i", severity, findings, note=note)
 
 
@@ -1708,6 +1778,8 @@ def check_evidence_kinds(root: Path, cfg: dict, git: Git, staged: bool) -> dict:
     changes = git.changed(staged)
     records = {path_key(norm_rel(item)) for item in (cfg["record"]["path"], cfg["decisions"]["path"])}
     records.add(path_key(norm_rel(evidence.relative_to(root))))
+    if cfg["handoff"]["enabled"] is not False:
+        records.add(path_key(norm_rel(cfg["handoff"]["path"])))
     work = [path for _, path, _ in changes
             if path_key(path) not in records and not _matches_any(path, cfg["evidence"]["files"], cache)]
     current_version, old_version = _baseline_values(root, cfg, git)
@@ -1895,6 +1967,362 @@ def check_branches(cfg: dict, git: Git) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Check p: per-update handoff prompt
+# ---------------------------------------------------------------------------
+
+HANDOFF_PLACEHOLDER = re.compile(r"\{\{[A-Za-z0-9_]+\}\}")
+
+
+def _handoff_tracked(git: Git, cfg: dict, handoff_rel: str) -> bool:
+    configured = cfg["handoff"]["tracked"]
+    if configured == "auto":
+        if not git.is_work_tree():
+            return False
+        if git.in_index(handoff_rel):
+            return True
+        return git.head_exists() and git.run("cat-file", "-e", f"HEAD:{handoff_rel}").returncode == 0
+    return bool(configured)
+
+
+def _handoff_active(root: Path, cfg: dict, git: Git):
+    enabled = cfg["handoff"]["enabled"]
+    if enabled is False:
+        return False, "handoff prompt check disabled by configuration"
+    if enabled is True:
+        return True, ""
+    handoff_rel = norm_rel(cfg["handoff"]["path"])
+    handoff_path = root / handoff_rel
+    in_git = git.is_work_tree() and (
+        git.in_index(handoff_rel)
+        or (git.head_exists() and git.run("cat-file", "-e", f"HEAD:{handoff_rel}").returncode == 0)
+    )
+    if (
+        handoff_path.exists()
+        or handoff_path.is_symlink()
+        or in_git
+        or path_key(handoff_rel) != path_key(".delivery/handoff.md")
+        or cfg["handoff"]["tracked"] != "auto"
+    ):
+        return True, ""
+    return (
+        False,
+        "handoff prompt file not present under handoff.enabled=auto (legacy compatibility); "
+        "create .delivery/handoff.md or set handoff.enabled=true to enforce",
+    )
+
+
+def check_handoff(root: Path, cfg: dict, git: Git, staged: bool) -> dict:
+    severity = cfg["checks"]["p"]
+    active, reason = _handoff_active(root, cfg, git)
+    if not active:
+        return skip("p", severity, reason)
+    handoff_rel = norm_rel(cfg["handoff"]["path"])
+    handoff = root / handoff_rel
+    where = display_path(handoff, root)
+    tracked = _handoff_tracked(git, cfg, handoff_rel)
+    if not handoff.exists():
+        return result(
+            "p",
+            severity,
+            [
+                finding(
+                    "block",
+                    "handoff-missing",
+                    "the declared handoff prompt file does not exist",
+                    path=where,
+                    fix="create the handoff prompt at handoff.path from assets/handoff-prompt.template.md",
+                )
+            ],
+        )
+    if not handoff.is_file():
+        return result(
+            "p",
+            severity,
+            [
+                finding(
+                    "block",
+                    "handoff-not-file",
+                    "the declared handoff path is not a regular file",
+                    path=where,
+                    fix="point handoff.path at a regular Markdown file",
+                )
+            ],
+        )
+    data = None
+    if staged and tracked and git.in_index(handoff_rel):
+        proc = git.run("show", f":{handoff_rel}")
+        if proc.returncode == 0:
+            data = proc.stdout
+    if data is None:
+        try:
+            data = handoff.read_bytes()
+        except OSError as error:
+            return result(
+                "p",
+                severity,
+                [
+                    finding(
+                        "block",
+                        "handoff-unreadable",
+                        f"the handoff prompt cannot be read ({type(error).__name__})",
+                        path=where,
+                        fix="repair the file or its permissions",
+                    )
+                ],
+            )
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        return result(
+            "p",
+            severity,
+            [
+                finding(
+                    "block",
+                    "handoff-unreadable",
+                    f"the handoff prompt cannot be read as UTF-8 text ({type(error).__name__})",
+                    path=where,
+                    fix="save the handoff prompt as UTF-8",
+                )
+            ],
+        )
+
+    findings = []
+    try:
+        with open(handoff, "r+b"):
+            pass
+    except OSError:
+        findings.append(
+            finding(
+                "block",
+                "handoff-not-writable",
+                "the handoff prompt cannot be opened for writing",
+                path=where,
+                fix="restore write permission for the delivery role",
+            )
+        )
+
+    fenced_blocks = []
+    outside_lines = []
+    fence = None
+    current_block = []
+    for line in text.splitlines():
+        marker = re.match(r"^\s*(`{3,}|~{3,})", line)
+        if fence:
+            if (
+                marker
+                and marker.group(1)[0] == fence[0]
+                and len(marker.group(1)) >= len(fence)
+                and not line.strip()[len(marker.group(1)):].strip()
+            ):
+                fenced_blocks.append("\n".join(current_block))
+                fence = None
+                current_block = []
+            else:
+                current_block.append(line)
+        elif marker:
+            fence = marker.group(1)
+            current_block = []
+        else:
+            outside_lines.append(line)
+    if fence is not None:
+        fenced_blocks.append("\n".join(current_block))
+
+    stripped_outside = re.sub(r"<!--.*?-->", "", "\n".join(outside_lines), flags=re.S)
+    if not stripped_outside.strip() and not any(block.strip() for block in fenced_blocks):
+        findings.append(
+            finding(
+                "block",
+                "handoff-empty",
+                "the handoff prompt file is empty",
+                path=where,
+                fix="populate the handoff prompt from assets/handoff-prompt.template.md",
+            )
+        )
+
+    placeholder_hits = 0
+    for number, line in enumerate(text.splitlines(), 1):
+        if HANDOFF_PLACEHOLDER.search(line):
+            placeholder_hits += 1
+            if placeholder_hits <= 10:
+                findings.append(
+                    finding(
+                        "block",
+                        "handoff-placeholder",
+                        "unfilled template placeholder in handoff prompt",
+                        path=where,
+                        line=number,
+                        fix="replace all {{...}} placeholders with concrete project values",
+                    )
+                )
+
+    if fenced_blocks:
+        has_prompt_body = any(block.strip() for block in fenced_blocks)
+    else:
+        has_prompt_body = any(
+            s and not s.startswith("#") and not s.startswith(">") and not re.fullmatch(r"-{3,}|={3,}|\*{3,}", s)
+            for s in (ln.strip() for ln in stripped_outside.splitlines())
+        )
+    if not has_prompt_body:
+        findings.append(
+            finding(
+                "block",
+                "handoff-prompt-empty",
+                "the handoff prompt contains no prompt body",
+                path=where,
+                fix="write a concrete copy-pasteable handoff prompt inside the prompt section",
+            )
+        )
+
+    secret_patterns = [
+        (item["type"], _compile(item["regex"], f"secrets.patterns[{index}].regex"))
+        for index, item in enumerate(cfg["secrets"]["patterns"])
+    ]
+    reported_secrets = set()
+    for number, line in enumerate(text.splitlines(), 1):
+        for secret_type, regex in secret_patterns:
+            if secret_type in reported_secrets:
+                continue
+            if regex.search(line):
+                reported_secrets.add(secret_type)
+                findings.append(
+                    finding(
+                        "block",
+                        "handoff-secret",
+                        f"secret-like content ({secret_type}) detected in handoff prompt; the value is never printed",
+                        path=where,
+                        line=number,
+                        fix="remove or redact the value; rotate it if real; never store secrets in handoff prompts",
+                    )
+                )
+                break
+
+    if git.is_work_tree():
+        changed = git.changed(staged)
+        cache = {}
+        code_paths = _code_paths(changed, cfg, cache)
+        uncovered_code_paths, _ = _filter_exempted_paths(root, cfg, code_paths)
+        record_rel = norm_rel(cfg["record"]["path"])
+        record_key = path_key(record_rel)
+        handoff_key = path_key(handoff_rel)
+        state_deleted = any(
+            path_key(path) == record_key and _is_deleted(kind, staged) for kind, path, _ in changed
+        )
+        state_changed_in_git = (not state_deleted) and any(
+            path_key(path) == record_key and not _is_deleted(kind, staged) for kind, path, _ in changed
+        )
+        record_untracked = not _record_tracked(git, cfg, record_rel)
+        record_file = root / record_rel
+        tolerance = float(cfg["record"]["mtime_tolerance_seconds"])
+        if uncovered_code_paths or state_changed_in_git:
+            if tracked:
+                handoff_deleted = any(
+                    path_key(path) == handoff_key and _is_deleted(kind, staged) for kind, path, _ in changed
+                )
+                handoff_changed = (not handoff_deleted) and any(
+                    path_key(path) == handoff_key and not _is_deleted(kind, staged) for kind, path, _ in changed
+                )
+                if not handoff_changed:
+                    findings.append(
+                        finding(
+                            "block",
+                            "handoff-not-in-batch",
+                            "code or state changed but the handoff prompt is not in the same batch",
+                            path=where,
+                            fix="update the handoff prompt in place to match the current state and include it in this batch",
+                        )
+                    )
+            else:
+                trigger_paths = list(uncovered_code_paths)
+                if state_changed_in_git:
+                    trigger_paths.append(record_rel)
+                mtimes = [git.file_mtime(p) for p in trigger_paths]
+                mtimes = [value for value in mtimes if value is not None]
+                if record_untracked and record_file.is_file():
+                    try:
+                        mtimes.append(record_file.stat().st_mtime)
+                    except OSError:
+                        pass
+                newest_trigger = max(mtimes) if mtimes else (git.head_time() or 0)
+                try:
+                    handoff_mtime = handoff.stat().st_mtime
+                except OSError:
+                    handoff_mtime = None
+                if handoff_mtime is None or handoff_mtime + tolerance < newest_trigger:
+                    findings.append(
+                        finding(
+                            "block",
+                            "handoff-stale",
+                            "the local (untracked) handoff prompt was not written after the newest code or state change in this batch",
+                            path=where,
+                            fix="rewrite/update the handoff prompt after code and state changes, then re-run preflight",
+                        )
+                    )
+        elif record_untracked and record_file.is_file():
+            try:
+                record_mtime = record_file.stat().st_mtime
+                handoff_mtime = handoff.stat().st_mtime
+                if tracked:
+                    handoff_deleted = any(
+                        path_key(path) == handoff_key and _is_deleted(kind, staged) for kind, path, _ in changed
+                    )
+                    handoff_changed = (not handoff_deleted) and any(
+                        path_key(path) == handoff_key and not _is_deleted(kind, staged) for kind, path, _ in changed
+                    )
+                    if handoff_deleted or (not handoff_changed and handoff_mtime + tolerance < record_mtime):
+                        findings.append(
+                            finding(
+                                "block",
+                                "handoff-not-in-batch",
+                                "the untracked state was updated without updating the tracked handoff prompt",
+                                path=where,
+                                fix="update the handoff prompt in place to match the current state and stage it",
+                            )
+                        )
+                elif handoff_mtime + tolerance < record_mtime:
+                    findings.append(
+                        finding(
+                            "block",
+                            "handoff-stale",
+                            "the local (untracked) handoff prompt was not written after the latest untracked state update",
+                            path=where,
+                            fix="rewrite/update the handoff prompt after updating the state file, then re-run preflight",
+                        )
+                    )
+            except OSError:
+                pass
+
+    byte_count = len(data)
+    line_count = len(text.splitlines())
+    soft_max_bytes = cfg["handoff"]["soft_max_bytes"]
+    max_lines = cfg["handoff"]["max_lines"]
+    if soft_max_bytes and byte_count > soft_max_bytes:
+        findings.append(
+            finding(
+                "warn",
+                "handoff-soft-byte-budget",
+                f"handoff prompt has {byte_count} bytes; the soft budget is {soft_max_bytes}",
+                path=where,
+                fix="keep the handoff prompt concise and replace old details in place",
+            )
+        )
+    if max_lines and line_count > max_lines:
+        findings.append(
+            finding(
+                "block",
+                "handoff-too-long",
+                f"handoff prompt has {line_count} lines; the configured limit is {max_lines}",
+                path=where,
+                fix="keep only current continuation context in the handoff prompt",
+            )
+        )
+    note = f"handoff: {byte_count} bytes, {line_count} physical lines"
+    if not tracked:
+        note += "; untracked"
+    return result("p", severity, findings, note=note)
+
+
+# ---------------------------------------------------------------------------
 # Hook installation (the only write this tool performs, and only on request)
 # ---------------------------------------------------------------------------
 
@@ -2024,6 +2452,7 @@ def run_checks(root: Path, cfg: dict, git: Git, mode: str, args):
         results.append(check_branches(cfg, git))
     else:
         results.append(skip("o", cfg["checks"]["o"], "not a Git work tree; branches unavailable"))
+    results.append(check_handoff(root, cfg, git, staged))
     return results
 
 

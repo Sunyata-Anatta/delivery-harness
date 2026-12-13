@@ -22,7 +22,7 @@ overlay 仅保存可选的唯一契约入口；当前版本、授权、欠账和
 
 ## 选择交付面
 
-- 中文项目使用 [中文骨架](../assets/delivery-skeleton.template.md)、[中文状态模板](../assets/harness-state.template.md)、[中文覆盖层模板](../assets/project-overlay.template.md) 和 [项目地图模板](../assets/project-map.template.md)。
+- 中文项目使用 [中文骨架](../assets/delivery-skeleton.template.md)、[中文状态模板](../assets/harness-state.template.md)、[中文 Handoff 提示词模板](../assets/handoff-prompt.template.md)、[中文覆盖层模板](../assets/project-overlay.template.md) 和 [项目地图模板](../assets/project-map.template.md)。
 - 英文项目从 [英文初始化参考](en/project-initialization.md) 进入，只使用 `assets/en/`。
 - 项目锁定的语言同时约束状态占位、覆盖层和自动载入块。
 
@@ -34,6 +34,7 @@ overlay 仅保存可选的唯一契约入口；当前版本、授权、欠账和
 | 内容职责 | 默认位置与建立条件 |
 |---|---|
 | 当前节点、授权、证据门、待决断 | overlay 解析的唯一活动状态；不能复制到地图、规格或计划 |
+| 跨会话或跨 Agent 交接提示词 | overlay 解析的唯一 Handoff 提示词（默认 `.delivery/handoff.md`）；每次更新状态时原位替换，可直接复制粘贴，不替代状态或扩大授权 |
 | 稳定事实、规则、决策 | 既有基线/规则登记；需要时用 `docs/baseline.md`，过程日志不自动成为规则 |
 | 阶段范围及验收门 | 已有路线图，或需要独立阶段时建 `docs/roadmaps/`；实现完成不等于阶段验收 |
 | 调研、需求、设计及执行步骤 | 已有规格/计划位置，或有内容时建 `docs/specs/`、`docs/plans/`；契约/架构决策有复用需要时才建 `docs/contracts/`、`docs/adr/` |
@@ -88,6 +89,8 @@ overlay 仅保存可选的唯一契约入口；当前版本、授权、欠账和
 | `.delivery/` 已存在 | 保留目录及全部内容，逐项执行下列规则；不得整目录覆盖。 |
 | `state.md` 不存在 | 复制锁定语言的状态占位。 |
 | `state.md` 已存在 | 保留原文；普通接入只在语义明确时补齐缺失字段。需要收敛时先按文档生命周期归档校验，再原位替换；不以初始化为由覆盖事实。 |
+| `handoff.md` 不存在 | 复制锁定语言的 Handoff 提示词占位（默认 `.delivery/handoff.md`）。 |
+| `handoff.md` 已存在 | 接入时保留现有内容，在下一次更新活动状态时按最新状态原位替换。 |
 | `.gitignore` 不存在 | 复制骨架规则。 |
 | `.gitignore` 已存在 | 只增不删：保留顺序和原规则，仅追加缺失的槽位规则，不制造重复行。 |
 | 槽位不存在 | 创建目录并加入 `.gitkeep`。 |
@@ -112,6 +115,7 @@ git check-ignore -v .delivery/state.md
 !.delivery/
 !.delivery/.gitignore
 !.delivery/state.md
+!.delivery/handoff.md
 !.delivery/uploads/
 !.delivery/uploads/.gitkeep
 !.delivery/artifacts/
@@ -144,7 +148,7 @@ README、地图、规则、overlay 与过程记录分别按声明的跟踪/隐�
 
 ## 完成判据
 
-1. 默认布局的 `.delivery/state.md`、`.delivery/.gitignore` 和三个 `.gitkeep` 齐备；适配布局按声明验证。原文件、已有修改和槽内容保留，无越界写入、外发或秘密输出。
+1. 默认布局的 `.delivery/state.md`、`.delivery/handoff.md`、`.delivery/.gitignore` 和三个 `.gitkeep` 齐备；适配布局按声明验证。原文件、已有修改和槽内容保留，无越界写入、外发或秘密输出。
 2. 当前作用域只有一个可写状态来源，必要字段、写入方、恢复方法可核查；对齐回执覆盖差异及其处理，未通过的治理缺口不得记为接入完成。
 3. README、规则、overlay 和地图入口有效，无冲突的全量必读；模板无遗留变量，链接/锚点有效，无状态/SHA/成绩/授权副本。必要安全条款可达并实际读取。
 4. `git diff -- .delivery`、`git status --short -- .delivery` 及所有涉及的入口路径均可解释；状态跟踪或隐私偏离和槽内容忽略已验证，无 Git 时登记不适用及恢复方式。

@@ -109,7 +109,7 @@
 <a id="write-back-check"></a>
 ### 落笔自检
 
-触发：写入或更新唯一活动状态、证据回执、过程记录、覆盖层或任何将作为交付依据的正式记录后；宣告完成、交接或提交前。
+触发：写入或更新唯一活动状态、Handoff 提示词（默认 `.delivery/handoff.md`）、证据回执、过程记录、覆盖层或任何将作为交付依据的正式记录后；宣告完成、交接或提交前。
 
 动作：立即读回刚写入的实际内容，而不是信任写入命令的退出码、编辑器的保存提示或记忆中的草稿。
 
@@ -130,7 +130,7 @@
 
 触发：本次交付变更首次执行 `git add` 前；任何完成、交接或发布声明前；安装提交 hook 后每次提交时（`--staged --message-file`）。
 
-动作：在项目根运行[机械预检](preflight.md)（`python -B -X utf8 <skill>/references/preflight.py --root . --json`；提交前加 `--staged`，候选消息用 `--message-file`，提交后加 `--readback`），按项目配置核对记录可用、记录与代码同批、证据链接与编号、baseline、记录体量、秘密、候选消息与身份，以及[硬约束](hard-constraints.md) H1–H6（检查 j–o）。
+动作：在项目根运行[机械预检](preflight.md)（`python -B -X utf8 <skill>/references/preflight.py --root . --json`；提交前加 `--staged`，候选消息用 `--message-file`，提交后加 `--readback`），按项目配置核对记录可用、记录与代码同批、证据链接与编号、baseline、记录体量、秘密、候选消息与身份、[硬约束](hard-constraints.md) H1–H6（检查 j–o），以及 Handoff 提示词可用性、无未填占位、同批更新与脱敏（检查 p）。
 
 判据：退出码 0，且没有 block 级失败；warn 与 skip 逐项登记，其中身份策略缺失、记录未纳入版本控制等 skip 不构成对应门通过。
 

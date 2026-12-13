@@ -25,7 +25,7 @@ Relevant actions use the [formal-record gate](gates.md#formal-record-consistency
 
 ## Select the delivery surface
 
-- English projects use the [English skeleton](../../assets/en/delivery-skeleton.template.md), [state template](../../assets/en/harness-state.template.md), [overlay](../../assets/en/project-overlay.template.md), [project map](../../assets/en/project-map.template.md), and matching auto-load block under `assets/en/`.
+- English projects use the [English skeleton](../../assets/en/delivery-skeleton.template.md), [state template](../../assets/en/harness-state.template.md), [handoff prompt template](../../assets/en/handoff-prompt.template.md), [overlay](../../assets/en/project-overlay.template.md), [project map](../../assets/en/project-map.template.md), and matching auto-load block under `assets/en/`.
 - Chinese projects use the Chinese surface and its [Chinese initialization reference](../project-initialization.md).
 - The project-locked language binds all project placeholders and entry blocks.
 
@@ -37,6 +37,7 @@ Full default adoption uses README, the instruction file actually read by the hos
 | Content responsibility | Default location and creation condition |
 |---|---|
 | Current node, authority, evidence gates, pending decisions | The overlay-resolved sole active state; never duplicate in map, specification or plan |
+| Cross-session or cross-agent handoff prompt | The overlay-resolved handoff prompt (default `.delivery/handoff.md`); replaced in place on every state update for copy-paste continuation, never replaces state or widens authority |
 | Stable facts, rules, decisions | Existing baseline/rule registry; use `docs/baseline.md` when needed; process logs do not automatically become rules |
 | Phase scope and acceptance gates | Existing roadmap or `docs/roadmaps/` for distinct phases; implementation completion is not phase acceptance |
 | Research, requirements, design and execution steps | Existing specification/plan locations, or `docs/specs/` and `docs/plans/` when content exists; create `docs/contracts/` or `docs/adr/` only for reusable contracts/decisions |
@@ -91,6 +92,8 @@ Check the whole default reading path on adoption. Follow [document lifecycle](co
 | `.delivery/` exists | Preserve the directory and every existing item; never replace the directory wholesale. |
 | `state.md` is absent | Copy the English state placeholder. |
 | `state.md` exists | Preserve originals; ordinary adoption fills missing fields only when semantics are clear. For compaction, archive and verify under document lifecycle before in-place replacement; initialization never justifies overwriting facts. |
+| `handoff.md` is absent | Copy the English handoff prompt placeholder (default `.delivery/handoff.md`). |
+| `handoff.md` exists | Preserve existing content during adoption; replace in place on the next active-state update. |
 | `.gitignore` is absent | Copy the skeleton rules. |
 | `.gitignore` exists | Merge is additive only: preserve order and existing rules, append missing slot rules, and add no duplicate line. |
 | A slot is absent | Create the directory and its `.gitkeep`. |
@@ -115,6 +118,7 @@ No output with exit code 1 means the untracked state file can enter Git. For an 
 !.delivery/
 !.delivery/.gitignore
 !.delivery/state.md
+!.delivery/handoff.md
 !.delivery/uploads/
 !.delivery/uploads/.gitkeep
 !.delivery/artifacts/
@@ -147,7 +151,7 @@ Follow Harness startup and project rules. Use {{PROJECT_MAP_PATH}} only to selec
 
 ## Completion evidence
 
-1. Default layout has `.delivery/state.md`, `.delivery/.gitignore` and all three `.gitkeep` files; validate adapted layouts against their declarations. Preserve prior files, edits and slot contents; no out-of-scope writes, outbound data or secret output.
+1. Default layout has `.delivery/state.md`, `.delivery/handoff.md`, `.delivery/.gitignore` and all three `.gitkeep` files; validate adapted layouts against their declarations. Preserve prior files, edits and slot contents; no out-of-scope writes, outbound data or secret output.
 2. The current scope has one writable state source with checkable fields, writer and recovery. The alignment receipt covers gaps and their resolution; unresolved governance gaps cannot pass adoption.
 3. README, rules, overlay and map entries work without conflicting full-reading requirements; no unresolved template variables, broken links/anchors or copied state/SHA/results/authority. Necessary safety clauses are reachable and actually read.
 4. `git diff -- .delivery`, `git status --short -- .delivery` and all changed entry paths are explainable. Verify state tracking/privacy deviations and slot ignores; without Git, record not applicable and recovery method.

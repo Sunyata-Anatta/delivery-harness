@@ -17,7 +17,7 @@ At project startup read only project rules, overlay summary/hard constraints and
 
 Before each action check applicable rules, scope, authority and evidence gates. At node transitions or rule/path changes run the [conformance check](execution.md#project-conformance). Reuse fully read, unchanged content; expand or reread when sources are unclear, conflicting, truncated or changed. Stop expanding once the action has enough information.
 
-Replace summaries on every state update and check [compaction triggers](context-lifecycle.md#triggers); also check on node closure or handoff. Preserve authority, risks, unknown outcomes, in-flight work and recovery.
+Replace summaries on every state update, replace the handoff prompt in place (default `.delivery/handoff.md`, resolved via overlay pointer; neither widening authority nor replacing live probes), and check [compaction triggers](context-lifecycle.md#triggers); also check on node closure or handoff. Preserve authority, risks, unknown outcomes, in-flight work and recovery.
 
 Before each action, load the relevant rule units for its triggers:
 
