@@ -141,6 +141,16 @@ class DocumentContract(unittest.TestCase):
                 self.assertTrue(skeleton.is_file(), f"Missing skeleton: {skeleton}")
                 self.assertEqual(template.read_bytes(), skeleton.read_bytes(), "Handoff copy drift")
 
+    def test_resource_index_template_matches_distributed_skeleton(self):
+        for language in LANGUAGES:
+            base = ROOT / "assets" / language
+            template = base / "resource-index.template.md"
+            skeleton = base / "delivery-skeleton/.delivery/resources.md"
+            with self.subTest(language=str(language)):
+                self.assertTrue(template.is_file(), f"Missing template: {template}")
+                self.assertTrue(skeleton.is_file(), f"Missing skeleton: {skeleton}")
+                self.assertEqual(template.read_bytes(), skeleton.read_bytes(), "Resource index copy drift")
+
     def test_lifecycle_navigation_and_compatibility(self):
         for language in LANGUAGES:
             base = ROOT / "references" / language
@@ -264,9 +274,76 @@ class HandoffPromptContract(unittest.TestCase):
                     self.assertIn(".delivery/handoff.md", text, str(path))
 
 
+class ResourceIndexContract(unittest.TestCase):
+    def test_both_languages_document_and_link_resource_registry(self):
+        for language in LANGUAGES:
+            is_en = language == Path("en")
+            base = ROOT / "references" / language
+            assets_base = ROOT / "assets" / language
+            readme = ROOT / ("README.en.md" if is_en else "README.md")
+            with self.subTest(language=str(language)):
+                self.assertIn("resource-index.template.md", (base / "project-initialization.md").read_text(encoding="utf-8"))
+                self.assertIn("resource-index.template.md", (base / "agent-config.md").read_text(encoding="utf-8"))
+                self.assertIn("resource-index.template.md", (assets_base / "delivery-skeleton.template.md").read_text(encoding="utf-8"))
+                self.assertIn("{{RESOURCE_INDEX_PATH}}", (assets_base / "project-overlay.template.md").read_text(encoding="utf-8"))
+                execution_text = (base / "execution.md").read_text(encoding="utf-8")
+                gates_text = (base / "gates.md").read_text(encoding="utf-8")
+                if is_en:
+                    self.assertIn("brief summary", execution_text.lower())
+                    self.assertIn("rebuild", execution_text.lower())
+                    self.assertIn("brief content summary", gates_text.lower())
+                else:
+                    self.assertIn("简要内容与介绍", execution_text)
+                    self.assertIn("重建", execution_text)
+                    self.assertIn("简要内容与介绍", gates_text)
+                for path in (
+                    readme,
+                    base / "execution.md",
+                    base / "gates.md",
+                    base / "context-lifecycle.md",
+                    base / "project-initialization.md",
+                    base / "preflight.md",
+                ):
+                    text = path.read_text(encoding="utf-8")
+                    self.assertIn(".delivery/resources.md", text, str(path))
+
+
+class StallRecoveryContract(unittest.TestCase):
+    def test_both_languages_document_and_link_stall_recovery(self):
+        for language in LANGUAGES:
+            is_en = language == Path("en")
+            base = ROOT / "references" / language
+            assets_base = ROOT / "assets" / language
+            readme = ROOT / ("README.en.md" if is_en else "README.md")
+            with self.subTest(language=str(language)):
+                debugging_text = (base / "debugging.md").read_text(encoding="utf-8")
+                self.assertIn("stall-recovery", anchors(debugging_text))
+                self.assertIn("stall_probe.py", debugging_text)
+                for term in (
+                    "readonly",
+                    "idempotent",
+                    "non-idempotent",
+                    "approval_prompt_suspected",
+                    "check_pending_approval_or_escalate",
+                ):
+                    self.assertIn(term, debugging_text)
+                if is_en:
+                    self.assertIn("same-session", debugging_text.lower())
+                    self.assertIn("sub-sessions", debugging_text.lower())
+                else:
+                    self.assertIn("同会话", debugging_text)
+                    self.assertIn("无子会话", debugging_text)
+                self.assertIn("debugging.md#stall-recovery", (base / "execution.md").read_text(encoding="utf-8"))
+                self.assertIn("debugging.md#stall-recovery", (base / "agent-config.md").read_text(encoding="utf-8"))
+                self.assertIn("{{WATCHDOG_POLICY}}", (assets_base / "project-overlay.template.md").read_text(encoding="utf-8"))
+                readme_text = readme.read_text(encoding="utf-8")
+                self.assertIn("stall_probe.py", readme_text)
+                self.assertIn("debugging.md#stall-recovery", readme_text)
+
+
 def report_sizes():
     print("Soft template targets only; exceeding them does not fail a check. Tokens are not measured.")
-    budgets = {"harness-state": 80, "handoff-prompt": 40, "process-index": 30, "evidence-summary": 50, "artifact-readme": 30}
+    budgets = {"harness-state": 80, "handoff-prompt": 40, "resource-index": 40, "process-index": 30, "evidence-summary": 50, "artifact-readme": 30}
     for language in LANGUAGES:
         for name, target in budgets.items():
             path = ROOT / "assets" / language / f"{name}.template.md"

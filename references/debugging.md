@@ -38,3 +38,25 @@
 - 已穷尽既有授权内的诊断与安全恢复路径。
 
 报告必须说明已尝试动作、证据、确认的根因、已排除路径、唯一剩余阻塞和解除条件。不要让用户重复已经由代理完成的检查。
+
+<a id="stall-recovery"></a>
+## 子会话超时探测与自动恢复
+
+当后台任务、远程连接或外部探测可能长期无输出或交互卡死时，按“前置边界 -> 只读子会话定时探测 -> 主会话分级恢复”执行，避免无休止挂起或盲目重放有副作用动作。
+
+1. **启动前设置超时边界**：所有可能阻塞的远程/网络/后台命令启动前必须附带非交互参数、连接超时与总时长上限（例如无交互批处理模式、连接超时与总超时参数），并在支持后台通知的运行时设置超时通知时间；明确该动作所属副作用类别（`readonly`、`idempotent` 或默认 `non-idempotent`）以及是否需要宿主确认（`elevated`）。
+2. **授权并启动只读超时探测子会话**：当后台运行长耗时或易挂起任务，且已获用户明确允许委派或项目覆盖层 `WATCHDOG` 策略已预授权只读探活子会话时，主会话在后台等待前启动一个只读超时探测子会话：
+   - **只读职责边界**：探测子会话不得修改文件、不得改写状态/证据、不得终止任务、不得重放命令或扩大权限；仅负责用宿主一次性定时器等待（禁止忙等轮询 `sleep` 循环），到期后执行只读诊断工具 [stall_probe.py](stall_probe.py)（`python -B -X utf8 <skill>/references/stall_probe.py --log <log> --started-at <ts> --side-effect <class> [--elevated] [--evidence-sufficient] --json`）。
+   - **脱敏与唤醒**：探测子会话只向主会话回传结构化判定（`state`、`recommended_action`、`approval_prompt_suspected`、耗时/静默时长及经 `[REDACTED]` 脱敏的尾部摘要），借消息通知机制自动唤醒处于空闲等待中的主会话；发现已有真实证据可替代在途任务时，标记 `--evidence-sufficient` 唤醒主会话直接复用既有证据并终止冗余任务。
+3. **无子会话或未获委派授权时的显式降级**：若当前运行时不支持子会话或未获委派授权，禁止编造子代理；直接采用宿主原生超时通知或同会话一次性定时器自唤醒，并运行同一 `stall_probe.py --json` 完成分类，在回执中标明运行路径。
+4. **主会话按副作用分级自动恢复（单写入方）**：主会话被唤醒后先核对原任务是否已结束；确属卡住时按单写入方原则终止卡死任务，并严格依下表与 `attempts <= max_attempts`（默认最多 `2` 次有界尝试）执行自动恢复：
+
+| 判定状态 / 类别 | 自动恢复动作（`recommended_action`） | 核心护栏与限制 |
+|---|---|---|
+| `completed_in_log` | `collect_result_and_continue` | 读回完整结果并核验后继续下一节点，不终止已完成工作 |
+| `superseded_by_existing_evidence` | `terminate_and_reuse_existing_evidence` | 终止冗余任务，直接复用已核验的既有证据 |
+| `approval_prompt_suspected`（`elevated` 且空日志/仅启动噪声） | `check_pending_approval_or_escalate` | 禁止循环重试；检查是否存在宿主确认框等待点击，否则按[停止理由](gates.md#stop-reason)请用户确认或取消 |
+| `readonly` | `terminate_and_retry_bounded` | 终止旧任务后收紧非交互与超时参数，在额度内最多重跑 1 次有界重试（合计 `<= 2` 次） |
+| `idempotent` | `terminate_reconcile_then_retry_bounded` | 先只读核实目标状态是否已生效；仅确认未生效且在额度内才按原幂等标识有界重跑 |
+| `non-idempotent`（默认保底） | `terminate_and_reconcile_readonly` | **严禁盲目重放**；按[授权连续性与恢复](context-lifecycle.md#recovery)只读对账，未确认时在 `.delivery/state.md` 记未知并停门 |
+| 达到尝试上限（`attempts >= max_attempts`） | `terminate_and_escalate_to_user` | 停止自动重试，给出脱敏诊断、已排除路径、唯一阻塞与解除条件，遵守[停止理由](gates.md#stop-reason) |

@@ -15,7 +15,7 @@ Boundary: pending probe
 
 At project startup read only project rules, overlay summary/hard constraints and sole-source fields (default `.delivery/overlay.md`), unique active state (default `.delivery/state.md`), and current Git/environment facts. Re-probe old receipts before reuse. Reuse the overlay's sole pointer for existing governance; never dual-write. Use the project map (default `PROJECTMAP.md`) to locate needed material without recursively opening its links; read [initialization](project-initialization.md) only for adoption or governance changes. Record new evidence first: time, source or `needs-source`, observations and limits. Facts are not authority.
 
-Before each action check applicable rules, scope, authority and evidence gates. At node transitions or rule/path changes run the [conformance check](execution.md#project-conformance). Reuse fully read, unchanged content; expand or reread when sources are unclear, conflicting, truncated or changed. Stop expanding once the action has enough information.
+Before each action check applicable rules, scope, authority and evidence gates. At node transitions or rule/path changes run the [conformance check](execution.md#project-conformance). Reuse fully read, unchanged content; expand or reread when sources are unclear, conflicting, truncated or changed. Stop expanding once the action has enough information. Check the resource index and slots before claiming a file is missing or asking to upload it.
 
 Replace summaries on every state update, replace the handoff prompt in place (default `.delivery/handoff.md`, resolved via overlay pointer; neither widening authority nor replacing live probes), and check [compaction triggers](context-lifecycle.md#triggers); also check on node closure or handoff. Preserve authority, risks, unknown outcomes, in-flight work and recovery.
 
@@ -23,11 +23,11 @@ Before each action, load the relevant rule units for its triggers:
 
 | Event | Required reading |
 |---|---|
-| New node, transition, TDD, long test, artifacts/test materials, cleanup, completion | [Execution](execution.md) |
+| New node, transition, TDD, long test, uploads/artifacts registry, cleanup, completion | [Execution](execution.md) |
 | Decision, authority, new evidence, staging/commit, mechanical preflight/write-back, deploy/publish, final review | [Gates](gates.md) |
 | External specs, service boundaries/features/usage, code structure, doc compaction; capability selection or change | [Routing](capability-routing.md) |
 | Installation, pre-injection, update or rollback | [Runtime](runtime-installation.md) |
-| Failure/retry | [Debugging](debugging.md), [principles](principles.md) |
+| Failure/timeout-stall/retry | [Debugging](debugging.md), [principles](principles.md) |
 | Delegation; external service; GitHub | [Agent](agent-config.md); [integrations](integrations.md); [GitHub](github.md) |
 | Evidence, review, state, authority, rules, branches, formatting | [Hard constraints](hard-constraints.md) |
 

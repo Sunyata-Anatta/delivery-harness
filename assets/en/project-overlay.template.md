@@ -15,6 +15,7 @@ Keep active state in sole state, fixed observations in evidence, history in proc
 - Execution plan: {{EXECUTION_PLAN}}
 - Active state: `{{ACTIVE_STATE_PATH}}` (sole pointer; use `.delivery/state.md` for the default layout)
 - Handoff prompt: `{{HANDOFF_PROMPT_PATH}}` (default `.delivery/handoff.md`; replaced in place on every active-state update; never widens authority or replaces state or measured evidence)
+- Resource index: `{{RESOURCE_INDEX_PATH}}` (default `.delivery/resources.md`; registers uploaded originals, artifact directories, and reusable docs with paths, brief content summaries, digests, and retention; must be checked before claiming absence or asking to upload)
 - Navigation: `{{PROJECT_MAP_PATH}}` (default `PROJECTMAP.md`; skeleton and on-demand entries, never recursively expanded)
 - Rule entries: {{RULE_CLAUSE_ENTRIES}} (source paths and scope/sections; reference existing clauses instead of copying them)
 - Formal-record contract (when applicable): {{FORMAL_RECORD_CONTRACT_ENTRY}} (sole entry for sources/scope, semantic roles, writers/timing, phase criteria, readback and recovery; no current results)
@@ -33,6 +34,7 @@ Keep adoption/conformance, commit findings, errors, options/choice and supportin
 Root: `.delivery/`
 - Active state: use the sole pointer above; version by default, with recovery location and verification for privacy deviations
 - Handoff prompt: use the sole pointer above, replace in place on every active-state update, and version by default; never maintain a second active state
+- Resource index: use the sole pointer above, update in the same batch on upload or artifact creation with path and brief content summary, and check it together with the slots before claiming absence or asking the user to upload
 - `uploads/`: approved short-term user inputs, unchanged
 - `artifacts/<task>/tmp/`: disposable/rebuildable intermediates and one-off test resources; register cleanup conditions
 - `artifacts/<task>/retained/`: demos, images/documents/audio/video and manual-test materials needed for delivery or retention; no automatic cleanup
@@ -53,6 +55,7 @@ Versioning state does not automatically track or publish historical originals; p
 - Forbidden: {{PROJECT_MUST_NOT_RULE}}
 - Conventions: {{PROJECT_CONVENTIONS}}
 - Data/privacy: {{DATA_RULES}}
+- Timeout probe (Watchdog): {{WATCHDOG_POLICY}} (whether read-only timeout-probe sub-sessions are pre-authorized; default 60s silent, 300s hard timeout, max 2 bounded attempts; degrade to same-session one-shot timeout notification when sub-sessions are unavailable)
 
 ## Startup summary
 

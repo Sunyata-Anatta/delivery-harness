@@ -2,7 +2,7 @@
 
 [中文](README.md) | [English](README.en.md)
 
-当前版本：**2026.12.13**。使用日期版本，规范值随 [SKILL.md](SKILL.md) 分发；此前载荷未声明数字版本。
+当前版本：**2026.12.13.2**。使用日期版本，规范值随 [SKILL.md](SKILL.md) 分发；此前载荷未声明数字版本。
 
 `delivery-harness` 是面向多阶段交付的 Agent Skill：在已有授权内持续推进，以当前项目状态、真实证据和明确门控决定下一步。专业 Skill、MCP 和 CLI 负责具体工作，Harness 负责目标、授权、状态与验证的一致性。
 
@@ -31,7 +31,7 @@
 | 受限运行时 | 使用显式调用，登记缺失的预注入能力 |
 | 自举开发 | 当前安装基线治理候选修改；新版本验证后才同步 |
 
-`.delivery/state.md` 与 `.delivery/handoff.md` 默认进入版本控制；明确的隐私偏离需登记恢复与验证方式。`.delivery/handoff.md` 在每次更新唯一活动状态时原位替换，保存可直接复制粘贴给新会话或另一位 Agent 的交接提示词（软预算约 4 KiB），不扩大授权，也不占用 `state.md` 的 80 行或 600 token 启动预算。`uploads/`、`artifacts/`、`debug/` 默认忽略。首次接入按 [安全初始化](references/project-initialization.md) 使用 [完整骨架](assets/delivery-skeleton.template.md) 和 [覆盖层模板](assets/project-overlay.template.md)，已有内容增量合并。
+`.delivery/state.md` 与 `.delivery/handoff.md` 默认进入版本控制；明确的隐私偏离需登记恢复与验证方式。`.delivery/handoff.md` 在每次更新唯一活动状态时原位替换，保存可直接复制粘贴给新会话或另一位 Agent 的交接提示词（软预算约 4 KiB），不扩大授权，也不占用 `state.md` 的 80 行或 600 token 启动预算。`uploads/`、`artifacts/`、`debug/` 默认忽略；使用 [资源登记索引模板](assets/resource-index.template.md) 维护 `.delivery/resources.md`，统一登记上传原件、保留产物及可复用文档的路径、**简要内容与介绍**、来源、校验和与保留状态，宣称缺失或请用户上传前先查该索引与对应槽位。首次接入按 [安全初始化](references/project-initialization.md) 使用 [完整骨架](assets/delivery-skeleton.template.md) 和 [覆盖层模板](assets/project-overlay.template.md)，已有内容增量合并。
 
 [PROJECTMAP 模板](assets/project-map.template.md) 提供目录骨架及“任务触发→入口→章节”导引，不保存进度或递归载入链接。按 [资源归档](references/execution.md#resource-storage) 将 demo、图片、文档、语音、视频放入 `artifacts/<task>/tmp/` 或 `retained/`；沙盒成果先复制到项目并验证，保留项登记恢复入口。长期规格、正式证据报告和 fixture 留在项目语义目录。规则、overlay 与 README 只增量接入所需指针，重复初始化应无新差异。
 
@@ -87,7 +87,7 @@ references/    单语言核心、动作规则与运行时说明
 
 ## 硬约束与格式化
 
-过程规则以[硬约束](references/hard-constraints.md) H1–H6 落地，每条配一个[机械预检](references/preflight.md)检查（j–o），另有检查 p 守卫 `.delivery/handoff.md` 的同步、无未填占位与脱敏，失败即停：证据只登记门结论、变更、根因并按日计数；同一改动复审最多 2 轮，第 3 轮须负责人点名；状态文件以「三句话」开头、写完整句子、编号带含义、不超过 80 行；授权写明适用范围，新任务不继承；没有检查的规则第二次被违反就升级为带检查的硬约束；除非明确要求，多任务用分离头指针的 worktree 沿主线开发，不开新分支。规则修订登记在[决策模板](assets/decisions.template.md)的 D 编号下，规则表只引用编号。
+过程规则以[硬约束](references/hard-constraints.md) H1–H6 落地，每条配一个[机械预检](references/preflight.md)检查（j–o），另有检查 p 守卫 `.delivery/handoff.md` 的同步、无未填占位与脱敏，检查 q 守卫 `.delivery/resources.md` 中上传原件与产物的登记、内容简介与路径可达，失败即停：证据只登记门结论、变更、根因并按日计数；同一改动复审最多 2 轮，第 3 轮须负责人点名；状态文件以「三句话」开头、写完整句子、编号带含义、不超过 80 行；授权写明适用范围，新任务不继承；没有检查的规则第二次被违反就升级为带检查的硬约束；除非明确要求，多任务用分离头指针的 worktree 沿主线开发，不开新分支。规则修订登记在[决策模板](assets/decisions.template.md)的 D 编号下，规则表只引用编号。对长/远程后台命令，参见[超时探测与自动恢复](references/debugging.md#stall-recovery)及只读探针 `references/stall_probe.py`，用前置超时边界、只读子会话定时探测与按副作用分级的自动恢复防止静默卡死。
 
 [格式化流程](references/formatting.md)给出固定版本的 npx 调用、单独的格式化提交、测试标记差异扫描、[行长守卫模板](assets/line-length-guard.test.template.mjs)、回归失败分类与跨机器 tree 哈希核对；`tests/test_hard_constraints.py` 用示例仓库演示每项检查先失败、修正后通过。
 

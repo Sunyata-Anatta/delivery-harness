@@ -26,6 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PREFLIGHT = ROOT / "references" / "preflight.py"
 FORMAT_FLOW = ROOT / "references" / "format_flow.py"
+STALL_PROBE = ROOT / "references" / "stall_probe.py"
 GUARD = ROOT / "assets" / "line-length-guard.test.template.mjs"
 PRETTIER = "prettier@3.3.3"
 
@@ -610,6 +611,334 @@ class HandoffPromptDemo(unittest.TestCase):
         code, checks = self.repo.preflight("--readback")
         self.assertEqual((code, checks["i"]["status"]), (1, "fail"))
         self.assertIn("readback-handoff-missing", kinds(checks["i"]))
+
+
+GOOD_RESOURCES = (
+    "# 项目上传文件与产物登记索引\n\n"
+    "## 登记表\n\n"
+    "| ID | 类别 | 路径 | 简要内容与介绍 | 来源与时间范围 | 校验与大小 | 保留与状态 |\n"
+    "|---|---|---|---|---|---|---|\n"
+    "{rows}"
+)
+
+
+@unittest.skipUnless(shutil.which("git"), "git is required")
+class ResourceRegistryDemo(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Repo(Path(self.tmp.name))
+        self.repo.config()
+        self.repo.state()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_legacy_repo_skips_then_upload_auto_activates_and_requires_summary(self):
+        code, checks = self.repo.preflight()
+        self.assertEqual((code, checks["q"]["status"]), (0, "skip"))
+
+        # Uploading a real file into .delivery/uploads/ auto-activates check q.
+        self.repo.write(".delivery/uploads/source.csv", "id,amount\n1,100\n")
+        code, checks = self.repo.preflight()
+        self.assertEqual((code, checks["q"]["status"]), (1, "fail"))
+        self.assertIn("resources-missing", kinds(checks["q"]))
+
+        for language in ("", "en"):
+            with self.subTest(language=language or "zh"):
+                self.repo.write(
+                    ".delivery/resources.md",
+                    (ROOT / "assets" / language / "resource-index.template.md").read_text(encoding="utf-8"),
+                )
+                code, checks = self.repo.preflight()
+                self.assertEqual((code, checks["q"]["status"]), (1, "fail"))
+                self.assertIn("resources-placeholder", kinds(checks["q"]))
+
+        # Bare filename as summary must fail resource-summary-missing.
+        self.repo.write(
+            ".delivery/resources.md",
+            GOOD_RESOURCES.format(
+                rows="| R1 | upload-original | `.delivery/uploads/source.csv` | source.csv | 用户上传 2026-12-13 | sha256:abc 16B | active |\n"
+            ),
+        )
+        code, checks = self.repo.preflight()
+        self.assertEqual((code, checks["q"]["status"]), (1, "fail"))
+        self.assertIn("resource-summary-missing", kinds(checks["q"]))
+
+        # Unregistered artifact entry (e.g. .delivery/artifacts/r.md from Repo.__init__) must block until registered.
+        self.repo.write(
+            ".delivery/resources.md",
+            GOOD_RESOURCES.format(
+                rows="| R1 | upload-original | `.delivery/uploads/source.csv` | 原始交易汇总 CSV，包含序号与金额两列，供导入核对。 | 用户上传 2026-12-13 | sha256:abc 16B | active |\n"
+            ),
+        )
+        code, checks = self.repo.preflight()
+        self.assertEqual((code, checks["q"]["status"]), (1, "fail"))
+        self.assertIn("artifact-unregistered", kinds(checks["q"]))
+
+        # Registering both upload and artifact with brief content summaries passes.
+        self.repo.write(".delivery/artifacts/task-a/tmp/scratch.txt", "temp\n")
+        self.repo.write(".delivery/artifacts/task-a/retained/backups/old.txt", "bak\n")
+        self.repo.write(".delivery/artifacts/task-a/README.md", "# Task A\n")
+        self.repo.write(
+            ".delivery/resources.md",
+            GOOD_RESOURCES.format(
+                rows=(
+                    "| R1 | upload-original | `.delivery/uploads/source.csv` | 原始交易汇总 CSV，包含序号与金额两列，供导入核对。 | 用户上传 2026-12-13 | sha256:abc 16B | active |\n"
+                    "| R2 | artifact-retained | `.delivery/artifacts/r.md` | 门控验证回执占位文件，供测试证据链引用。 | 内部初始化 2026-12-13 | sha256:def 8B | retained |\n"
+                    "| R3 | artifact-task | `.delivery/artifacts/task-a/README.md` | 任务 A 产物入口，记录保留项与恢复清单。 | 批次 A 2026-12-13 | 1 file | retained |\n"
+                )
+            ),
+        )
+        code, checks = self.repo.preflight()
+        self.assertEqual((code, checks["q"]["status"]), (0, "pass"), checks["q"]["findings"])
+
+    def test_broken_paths_secrets_and_minor_batch_interaction(self):
+        self.repo.write(
+            ".delivery/resources.md",
+            GOOD_RESOURCES.format(
+                rows=(
+                    "| R1 | artifact-retained | `.delivery/artifacts/r.md` | 门控验证回执占位文件，供证据链核对。 | 初始化 | 8B | retained |\n"
+                    "| R2 | upload-original | `.delivery/uploads/gone.csv` | 已不存在的占位路径测试行。 | 初始化 | 0B | active |\n"
+                )
+            ),
+        )
+        code, checks = self.repo.preflight()
+        self.assertEqual((code, checks["q"]["status"]), (1, "fail"))
+        self.assertIn("resource-broken-path", kinds(checks["q"]))
+
+        # Marking row retired permits the file to be absent after authorized cleanup.
+        self.repo.write(
+            ".delivery/resources.md",
+            GOOD_RESOURCES.format(
+                rows=(
+                    "| R1 | artifact-retained | `.delivery/artifacts/r.md` | 门控验证回执占位文件，供证据链核对。 | 初始化 | 8B | retained |\n"
+                    "| R2 | upload-original | `.delivery/uploads/gone.csv` | 已清理的历史输入文件记录。 | 初始化 | 0B | retired |\n"
+                )
+            ),
+        )
+        code, checks = self.repo.preflight()
+        self.assertEqual((code, checks["q"]["status"]), (0, "pass"), checks["q"]["findings"])
+
+        fake_secret = "ghp_" + "Z9y8X7w6V5u4T3s2R1q0P9o8"
+        self.repo.write(
+            ".delivery/resources.md",
+            GOOD_RESOURCES.format(
+                rows=(
+                    "| R1 | artifact-retained | `.delivery/artifacts/r.md` | 门控验证回执占位文件，供证据链核对。 | 初始化 | 8B | retained |\n"
+                    f"| R2 | project-doc | `.delivery/artifacts/r.md` | 含测试凭据 {fake_secret} 的错误登记行。 | 初始化 | 8B | active |\n"
+                )
+            ),
+        )
+        code, checks = self.repo.preflight()
+        self.assertEqual((code, checks["q"]["status"]), (1, "fail"))
+        self.assertIn("resources-secret", kinds(checks["q"]))
+        self.assertNotIn(fake_secret, json.dumps(checks["q"]))
+
+        # Updating .delivery/resources.md alongside minor_paths must still trigger check k minor-batch-evidence.
+        self.repo.write("web/style.css", "a { color: red; }\n")
+        self.repo.write(
+            ".delivery/resources.md",
+            GOOD_RESOURCES.format(
+                rows="| R1 | artifact-retained | `.delivery/artifacts/r.md` | 门控验证回执占位文件，供证据链核对。 | 初始化 | 8B | retained |\n"
+            ),
+        )
+        self.repo.commit("baseline")
+        self.repo.write("web/style.css", "a { color: blue; }\n")
+        self.repo.state(evidence="- E1 [变更] 2026-12-13 样式微调；[回执](artifacts/r.md)。\n")
+        self.repo.write(
+            ".delivery/resources.md",
+            GOOD_RESOURCES.format(
+                rows="| R1 | artifact-retained | `.delivery/artifacts/r.md` | 门控验证回执占位文件，供测试微调批次复核。 | 初始化 | 8B | retained |\n"
+            ),
+        )
+        _, checks = self.repo.preflight()
+        self.assertIn("minor-batch-evidence", kinds(checks["k"]))
+
+        # Deleted retired row must not mask a newly added unregistered artifact in the same directory.
+        self.repo.write(".delivery/artifacts/task-a/new.md", "new active artifact\n")
+        self.repo.write(
+            ".delivery/resources.md",
+            GOOD_RESOURCES.format(
+                rows=(
+                    "| R1 | artifact-retained | `.delivery/artifacts/r.md` | 门控验证回执占位文件，供证据链核对。 | 初始化 | 8B | retained |\n"
+                    "| R2 | artifact-task | `.delivery/artifacts/task-a/old.md` | 已退役清理的旧任务记录文件。 | 初始化 | 0B | 已退役 |\n"
+                )
+            ),
+        )
+        code, checks = self.repo.preflight()
+        self.assertEqual((code, checks["q"]["status"]), (1, "fail"))
+        self.assertIn("artifact-unregistered", kinds(checks["q"]))
+
+        # Bare relative path as summary must fail resource-summary-missing.
+        self.repo.write(
+            ".delivery/resources.md",
+            GOOD_RESOURCES.format(
+                rows="| R1 | artifact-retained | `.delivery/artifacts/r.md` | .delivery/artifacts/r.md | 初始化 | 8B | retained |\n"
+            ),
+        )
+        code, checks = self.repo.preflight()
+        self.assertEqual((code, checks["q"]["status"]), (1, "fail"))
+        self.assertIn("resource-summary-missing", kinds(checks["q"]))
+
+
+class StallProbeDemo(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_probe(self, *args):
+        proc = subprocess.run(
+            [sys.executable, "-B", "-X", "utf8", str(STALL_PROBE), *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        payload = json.loads(proc.stdout) if "--json" in args and proc.stdout.strip() else None
+        return proc.returncode, payload, proc.stderr
+
+    def test_active_completed_and_redaction_paths(self):
+        log = self.root / "active.log"
+        log.write_text("step 1 running\n", encoding="utf-8")
+        os.utime(log, (1015.0, 1015.0))
+        code, data, _ = self.run_probe(
+            "--log", str(log), "--started-at", "1000", "--now", "1020", "--json"
+        )
+        self.assertEqual((code, data["state"], data["recommended_action"]), (0, "running_active", "continue_wait"))
+
+        done_log = self.root / "done.log"
+        done_log.write_text("connecting...\nSTATUS_OK ready\n", encoding="utf-8")
+        os.utime(done_log, (1010.0, 1010.0))
+        code, data, _ = self.run_probe(
+            "--log", str(done_log), "--started-at", "1000", "--now", "1095",
+            "--done-pattern", r"STATUS_OK", "--json",
+        )
+        self.assertEqual((code, data["state"], data["recommended_action"]), (0, "completed_in_log", "collect_result_and_continue"))
+
+        tok_bearer = "Bearer " + "syn_" + "0" * 24
+        tok_gh = "ghp_" + "A" * 36
+        secret_log = self.root / "secret.log"
+        secret_log.write_text(f"auth={tok_bearer}\nkey={tok_gh}\n", encoding="utf-8")
+        os.utime(secret_log, (1005.0, 1005.0))
+        code, data, _ = self.run_probe(
+            "--log", str(secret_log), "--started-at", "1000", "--now", "1080",
+            "--side-effect", "readonly", "--json",
+        )
+        self.assertEqual((code, data["state"]), (1, "stalled_silent_tail"))
+        self.assertEqual(data["recommended_action"], "terminate_and_retry_bounded")
+        raw_out = json.dumps(data)
+        self.assertNotIn("syn_" + "0" * 24, raw_out)
+        self.assertNotIn(tok_gh, raw_out)
+        self.assertIn("[REDACTED]", data["log"]["tail_excerpt"])
+        self.assertGreaterEqual(data["log"]["redactions_count"], 2)
+
+    def test_boilerplate_empty_log_side_effects_and_elevated_approval(self):
+        noise_log = self.root / "noise.log"
+        noise_log.write_text(
+            "尝试对“FileSystem”提供程序执行 InitializeDefaultDrives 操作失败。\n\n",
+            encoding="utf-8",
+        )
+        cases = (
+            ("readonly", False, False, "terminate_and_retry_bounded"),
+            ("idempotent", False, False, "terminate_reconcile_then_retry_bounded"),
+            ("non-idempotent", False, False, "terminate_and_reconcile_readonly"),
+            ("readonly", True, True, "check_pending_approval_or_escalate"),
+        )
+        for side_effect, elevated, expected_approval, expected_action in cases:
+            with self.subTest(side_effect=side_effect, elevated=elevated):
+                args = [
+                    "--log", str(noise_log), "--started-at", "1000", "--now", "1075",
+                    "--side-effect", side_effect, "--json",
+                ]
+                if elevated:
+                    args.append("--elevated")
+                code, data, _ = self.run_probe(*args)
+                self.assertEqual(code, 1)
+                self.assertEqual(data["state"], "stalled_empty_log")
+                self.assertEqual(data["log"]["meaningful_bytes"], 0)
+                self.assertEqual(data["approval_prompt_suspected"], expected_approval)
+                self.assertEqual(data["recommended_action"], expected_action)
+
+    def test_prompt_superseded_timeout_ceiling_and_cli_edges(self):
+        prompt_log = self.root / "prompt.log"
+        prompt_log.write_text("Are you sure you want to continue connecting (yes/no)?\n", encoding="utf-8")
+        os.utime(prompt_log, (1005.0, 1005.0))
+        code, data, _ = self.run_probe(
+            "--log", str(prompt_log), "--started-at", "1000", "--now", "1010",
+            "--side-effect", "readonly", "--json",
+        )
+        self.assertEqual((code, data["state"], data["recommended_action"]),
+                         (1, "stalled_interactive_prompt", "terminate_and_retry_bounded"))
+
+        code, data, _ = self.run_probe(
+            "--log", str(prompt_log), "--started-at", "1000", "--now", "1010",
+            "--evidence-sufficient", "--json",
+        )
+        self.assertEqual((code, data["state"], data["recommended_action"]),
+                         (1, "superseded_by_existing_evidence", "terminate_and_reuse_existing_evidence"))
+
+        hard_log = self.root / "hard.log"
+        hard_log.write_text("still busy\n", encoding="utf-8")
+        os.utime(hard_log, (1290.0, 1290.0))
+        code, data, _ = self.run_probe(
+            "--log", str(hard_log), "--started-at", "1000", "--now", "1305",
+            "--side-effect", "readonly", "--attempts", "2", "--max-attempts", "2", "--json",
+        )
+        self.assertEqual((code, data["state"], data["recommended_action"]),
+                         (1, "timed_out_hard", "terminate_and_escalate_to_user"))
+
+        bad_num_code, _, _ = self.run_probe("--silent-seconds", "-1", "--json")
+        bad_re_code, _, _ = self.run_probe("--done-pattern", "[unclosed", "--json")
+        self.assertEqual((bad_num_code, bad_re_code), (2, 2))
+
+        ver = subprocess.run(
+            [sys.executable, "-B", "-X", "utf8", str(STALL_PROBE), "--version"],
+            capture_output=True, text=True, encoding="utf-8", check=True,
+        ).stdout.strip()
+        skill_text = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn(f"Version: `{ver}`", skill_text)
+
+    def test_quoted_json_secrets_nan_oserror_active_passphrase_and_tail_cap(self):
+        q_pw = "hunter2_" + "demo"
+        q_sec = "mysecret_" + "xyz"
+        json_key = "abc123_" + "demo99"
+        tok_basic = "Basic " + "dXNlcjpwYXNz" + "MTIzNA=="
+        tok_slack = "xoxb-" + "1234567890-abcdef"
+        q_log = self.root / "quoted_secrets.log"
+        q_log.write_text(
+            f'password="{q_pw}"\nsecret=\'{q_sec}\'\n{{"api_key": "{json_key}"}}\n'
+            f"auth: {tok_basic}\nslack={tok_slack}\n",
+            encoding="utf-8",
+        )
+        os.utime(q_log, (1005.0, 1005.0))
+        code, data, _ = self.run_probe(
+            "--log", str(q_log), "--started-at", "1000", "--now", "1080",
+            "--side-effect", "readonly", "--json",
+        )
+        self.assertEqual(code, 1)
+        raw_out = json.dumps(data)
+        for leaked in (q_pw, q_sec, json_key, "dXNlcjpwYXNz", tok_slack):
+            self.assertNotIn(leaked, raw_out)
+        self.assertGreaterEqual(data["log"]["redactions_count"], 5)
+
+        nan_now_code, _, _ = self.run_probe("--now", "nan", "--json")
+        nan_thr_code, _, _ = self.run_probe("--silent-seconds", "nan", "--json")
+        inf_thr_code, _, _ = self.run_probe("--max-seconds", "inf", "--json")
+        dir_code, _, _ = self.run_probe("--log", str(self.root), "--json")
+        self.assertEqual((nan_now_code, nan_thr_code, inf_thr_code, dir_code), (2, 2, 2, 2))
+
+        active_pw = self.root / "active_passphrase.log"
+        active_pw.write_text("Loaded key (no passphrase)\n" + ("X" * 5000) + "\n", encoding="utf-8")
+        os.utime(active_pw, (1019.5, 1019.5))
+        code, data, _ = self.run_probe(
+            "--log", str(active_pw), "--started-at", "1000", "--now", "1020", "--json",
+        )
+        self.assertEqual((code, data["state"], data["recommended_action"]), (0, "running_active", "continue_wait"))
+        self.assertLessEqual(len(data["log"]["tail_excerpt"]), 4020)
+        self.assertTrue(data["log"]["tail_excerpt"].startswith("...[truncated]\n"))
 
 
 if __name__ == "__main__":

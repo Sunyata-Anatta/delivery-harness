@@ -3,9 +3,11 @@
 
 A single-file, standard-library tool for Python 3.9+. Checks a-i guard records
 and commits; checks j-o are the hard constraints H1-H6; check p guards the
-per-update handoff prompt. It reads the project record, handoff prompt, the Git
-index/worktree and candidate commit metadata; it never edits project records. The only write it can perform is the optional commit-msg hook
-requested explicitly with --install-hook.
+per-update handoff prompt; check q guards the upload and artifact resource
+registry. It reads the project record, handoff prompt, resource registry, the Git
+index/worktree and candidate commit metadata; it never edits project records.
+The only write it can perform is the optional commit-msg hook requested
+explicitly with --install-hook.
 
 Exit codes: 0 = pass (warnings/skips allowed), 1 = blocked failure,
 2 = usage or configuration error.
@@ -50,6 +52,7 @@ CHECK_TITLES = {
     "n": "rule decisions are traceable and mechanically checkable",
     "o": "work stays on the main line: no new local branches",
     "p": "handoff prompt exists, is filled, travels with updates, and is secret-clean",
+    "q": "uploads and artifacts are registered in the resource index with brief summaries",
 }
 
 DEFAULT_CODE_PATHS = [
@@ -186,6 +189,19 @@ def default_config() -> dict:
             "tracked": "auto",
             "max_lines": 0,
             "soft_max_bytes": 4096,
+        },
+        "resources": {
+            "enabled": "auto",
+            "path": ".delivery/resources.md",
+            "uploads_dir": ".delivery/uploads",
+            "artifacts_dir": ".delivery/artifacts",
+            "exclude": [
+                "**/.gitkeep",
+                "**/tmp/**",
+                "**/retained/backups/**",
+                "**/__pycache__/**",
+                "**/*.pyc",
+            ],
         },
         "checks": dict({key: "block" for key in CHECK_TITLES}, l="warn"),
         "readback": {"ref": "HEAD"},
@@ -372,6 +388,22 @@ def validate_config(cfg: dict) -> list:
             raise ConfigError(f"handoff.{field} must be >= 0")
     if path_key(norm_rel(handoff["path"])) == path_key(norm_rel(record["path"])):
         raise ConfigError("handoff.path must differ from record.path")
+
+    resources = cfg["resources"]
+    _expect(resources, dict, "resources")
+    _expect(resources.get("enabled"), (bool, str), "resources.enabled")
+    if isinstance(resources["enabled"], str) and resources["enabled"] != "auto":
+        raise ConfigError('resources.enabled must be true, false or "auto"')
+    for field in ("path", "uploads_dir", "artifacts_dir"):
+        _expect(resources.get(field), str, f"resources.{field}")
+        if not resources[field].strip():
+            raise ConfigError(f"resources.{field} must not be empty")
+    _list_of_strings(resources.get("exclude"), "resources.exclude")
+    res_key = path_key(norm_rel(resources["path"]))
+    if res_key == path_key(norm_rel(record["path"])):
+        raise ConfigError("resources.path must differ from record.path")
+    if res_key == path_key(norm_rel(handoff["path"])):
+        raise ConfigError("resources.path must differ from handoff.path")
     return notes
 
 
@@ -1780,6 +1812,8 @@ def check_evidence_kinds(root: Path, cfg: dict, git: Git, staged: bool) -> dict:
     records.add(path_key(norm_rel(evidence.relative_to(root))))
     if cfg["handoff"]["enabled"] is not False:
         records.add(path_key(norm_rel(cfg["handoff"]["path"])))
+    if cfg["resources"]["enabled"] is not False:
+        records.add(path_key(norm_rel(cfg["resources"]["path"])))
     work = [path for _, path, _ in changes
             if path_key(path) not in records and not _matches_any(path, cfg["evidence"]["files"], cache)]
     current_version, old_version = _baseline_values(root, cfg, git)
@@ -2323,6 +2357,346 @@ def check_handoff(root: Path, cfg: dict, git: Git, staged: bool) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Check q: project-wide upload and artifact resource registry
+# ---------------------------------------------------------------------------
+
+URI_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
+
+
+def _iter_upload_files(root: Path, cfg: dict, cache: dict):
+    uploads_rel = norm_rel(cfg["resources"]["uploads_dir"])
+    uploads_dir = root / uploads_rel
+    if not uploads_dir.is_dir() or uploads_dir.is_symlink() or not within(uploads_dir, root):
+        return []
+    excludes = cfg["resources"]["exclude"]
+    found = []
+    for candidate in uploads_dir.rglob("*"):
+        if candidate.is_symlink() or not candidate.is_file() or not within(candidate, root):
+            continue
+        rel = norm_rel(candidate.relative_to(root))
+        if _matches_any(rel, excludes, cache):
+            continue
+        found.append(rel)
+    return sorted(found)
+
+
+def _iter_artifact_entries(root: Path, cfg: dict, cache: dict):
+    artifacts_rel = norm_rel(cfg["resources"]["artifacts_dir"])
+    artifacts_dir = root / artifacts_rel
+    if not artifacts_dir.is_dir() or artifacts_dir.is_symlink() or not within(artifacts_dir, root):
+        return []
+    excludes = cfg["resources"]["exclude"]
+    entries = []
+    for child in sorted(artifacts_dir.iterdir(), key=lambda item: item.name):
+        if child.is_symlink() or not within(child, root):
+            continue
+        rel = norm_rel(child.relative_to(root))
+        if _matches_any(rel, excludes, cache):
+            continue
+        if child.is_file():
+            entries.append((rel, "file"))
+        elif child.is_dir():
+            has_content = any(
+                not item.is_symlink()
+                and item.is_file()
+                and within(item, root)
+                and not _matches_any(norm_rel(item.relative_to(root)), excludes, cache)
+                for item in child.rglob("*")
+            )
+            if has_content:
+                entries.append((rel, "dir"))
+    return entries
+
+
+def _resources_active(root: Path, cfg: dict, git: Git, cache: dict):
+    enabled = cfg["resources"]["enabled"]
+    if enabled is False:
+        return False, "resource registry check disabled by configuration"
+    if enabled is True:
+        return True, ""
+    resources_rel = norm_rel(cfg["resources"]["path"])
+    resources_path = root / resources_rel
+    in_git = git.is_work_tree() and (
+        git.in_index(resources_rel)
+        or (git.head_exists() and git.run("cat-file", "-e", f"HEAD:{resources_rel}").returncode == 0)
+    )
+    if (
+        resources_path.exists()
+        or resources_path.is_symlink()
+        or in_git
+        or path_key(resources_rel) != path_key(".delivery/resources.md")
+        or bool(_iter_upload_files(root, cfg, cache))
+    ):
+        return True, ""
+    return (
+        False,
+        "resource registry not present and uploads slot is empty under resources.enabled=auto "
+        "(legacy compatibility); create .delivery/resources.md or set resources.enabled=true to enforce",
+    )
+
+
+def _extract_resource_path(raw_cell: str) -> str:
+    cell = raw_cell.strip()
+    match = INLINE_LINK.search(cell)
+    if match:
+        target = urllib.parse.unquote(match.group(1)).strip()
+    else:
+        target = cell.strip("`\"' ")
+    target = target.replace("\\", "/")
+    while target.startswith("./"):
+        target = target[2:]
+    return target
+
+
+def _parse_resource_rows(text: str):
+    rows = []
+    for number, line in _prose_lines(text):
+        stripped = line.strip()
+        if not stripped.startswith("|"):
+            continue
+        parts = [part.strip() for part in re.split(r"(?<!\\)\|", stripped.strip("|"))]
+        if len(parts) < 4:
+            continue
+        if all(not part or re.fullmatch(r":?-{2,}:?", part) for part in parts):
+            continue
+        if parts[0].lower() in ("id", "编号") and parts[2].lower() in ("path", "路径"):
+            continue
+        resource_id, kind, raw_path, summary = parts[0], parts[1], parts[2], parts[3]
+        status = parts[6].lower() if len(parts) >= 7 else ""
+        rows.append((number, resource_id, kind, _extract_resource_path(raw_path), summary, status))
+    return rows
+
+
+def _resolve_resource_candidates(root: Path, resources_path: Path, norm_path: str):
+    candidates = []
+    if not norm_path or URI_SCHEME.match(norm_path) or WINDOWS_DRIVE.match(norm_path) or norm_path.startswith("/"):
+        return candidates
+    rel_clean = norm_path.rstrip("/")
+    if not rel_clean:
+        return candidates
+    direct = (root / rel_clean).resolve()
+    if within(direct, root):
+        candidates.append(direct)
+    from_index = (resources_path.parent / rel_clean).resolve()
+    if within(from_index, root) and from_index not in candidates:
+        candidates.append(from_index)
+    return candidates
+
+
+def check_resources(root: Path, cfg: dict, git: Git, staged: bool) -> dict:
+    severity = cfg["checks"]["q"]
+    cache = {}
+    active, reason = _resources_active(root, cfg, git, cache)
+    if not active:
+        return skip("q", severity, reason)
+    resources_rel = norm_rel(cfg["resources"]["path"])
+    resources_path = root / resources_rel
+    where = display_path(resources_path, root)
+    uploads = _iter_upload_files(root, cfg, cache)
+    artifacts = _iter_artifact_entries(root, cfg, cache)
+    if not resources_path.exists():
+        return result(
+            "q",
+            severity,
+            [
+                finding(
+                    "block",
+                    "resources-missing",
+                    "the declared resource registry file does not exist",
+                    path=where,
+                    fix="create the registry at resources.path from assets/resource-index.template.md and register existing uploads/artifacts",
+                )
+            ],
+        )
+    if not resources_path.is_file():
+        return result(
+            "q",
+            severity,
+            [
+                finding(
+                    "block",
+                    "resources-not-file",
+                    "the declared resource registry path is not a regular file",
+                    path=where,
+                    fix="point resources.path at a regular Markdown file",
+                )
+            ],
+        )
+
+    data = None
+    if staged and git.is_work_tree() and git.in_index(resources_rel):
+        proc = git.run("show", f":{resources_rel}")
+        if proc.returncode == 0:
+            data = proc.stdout
+    if data is None:
+        try:
+            data = resources_path.read_bytes()
+        except OSError as error:
+            return result(
+                "q",
+                severity,
+                [
+                    finding(
+                        "block",
+                        "resources-unreadable",
+                        f"the resource registry cannot be read ({type(error).__name__})",
+                        path=where,
+                        fix="repair the file or its permissions",
+                    )
+                ],
+            )
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        return result(
+            "q",
+            severity,
+            [
+                finding(
+                    "block",
+                    "resources-unreadable",
+                    f"the resource registry cannot be read as UTF-8 text ({type(error).__name__})",
+                    path=where,
+                    fix="save the resource registry as UTF-8",
+                )
+            ],
+        )
+
+    findings = []
+    try:
+        with open(resources_path, "r+b"):
+            pass
+    except OSError:
+        findings.append(
+            finding(
+                "block",
+                "resources-not-writable",
+                "the resource registry cannot be opened for writing",
+                path=where,
+                fix="restore write permission for the delivery role",
+            )
+        )
+
+    placeholder_hits = 0
+    for number, line in enumerate(text.splitlines(), 1):
+        if HANDOFF_PLACEHOLDER.search(line):
+            placeholder_hits += 1
+            if placeholder_hits <= 10:
+                findings.append(
+                    finding(
+                        "block",
+                        "resources-placeholder",
+                        "unfilled template placeholder in resource registry",
+                        path=where,
+                        line=number,
+                        fix="replace all {{...}} placeholders with registered entries or remove the template placeholder row",
+                    )
+                )
+
+    secret_patterns = [
+        (item["type"], _compile(item["regex"], f"secrets.patterns[{index}].regex"))
+        for index, item in enumerate(cfg["secrets"]["patterns"])
+    ]
+    reported_secrets = set()
+    for number, line in enumerate(text.splitlines(), 1):
+        for secret_type, regex in secret_patterns:
+            if secret_type in reported_secrets:
+                continue
+            if regex.search(line):
+                reported_secrets.add(secret_type)
+                findings.append(
+                    finding(
+                        "block",
+                        "resources-secret",
+                        f"secret-like content ({secret_type}) detected in resource registry; the value is never printed",
+                        path=where,
+                        line=number,
+                        fix="remove or redact the value; never store secret payloads in the resource registry",
+                    )
+                )
+                break
+
+    rows = _parse_resource_rows(text)
+    registered_keys = set()
+    root_resolved = root.resolve()
+    for number, _, _, norm_path, summary, status in rows:
+        retired = any(token in status for token in ("retired", "removed", "deleted", "已退役", "已删除", "已清理"))
+        candidates = _resolve_resource_candidates(root, resources_path, norm_path)
+        exists_on_disk = any(cand.exists() for cand in candidates)
+        if not retired or exists_on_disk:
+            if norm_path:
+                registered_keys.add(path_key(norm_path.rstrip("/")))
+            for cand in candidates:
+                try:
+                    registered_keys.add(path_key(norm_rel(cand.relative_to(root_resolved))))
+                except ValueError:
+                    pass
+        clean_summary = summary.strip().strip("`").strip()
+        bare_name = Path(norm_path.rstrip("/")).name if norm_path else ""
+        bare_paths = {p.lower() for p in (bare_name, norm_path.rstrip("/") if norm_path else "") if p}
+        if _is_empty(clean_summary) or len(clean_summary) < 4 or clean_summary.lower() in bare_paths:
+            findings.append(
+                finding(
+                    "block",
+                    "resource-summary-missing",
+                    "resource registry row lacks a meaningful brief content summary",
+                    path=where,
+                    line=number,
+                    fix="describe what the file or artifact contains, its scope/coverage, and its purpose (not just a bare filename)",
+                )
+            )
+        if not retired and not URI_SCHEME.match(norm_path or ""):
+            if not any(cand.exists() for cand in candidates):
+                findings.append(
+                    finding(
+                        "block",
+                        "resource-broken-path",
+                        "registered resource path does not exist inside the project",
+                        path=where,
+                        line=number,
+                        fix="fix the path, restore the missing file, or mark the row status as retired if removed under authority",
+                    )
+                )
+
+    upload_missing = 0
+    for rel in uploads:
+        if path_key(rel) not in registered_keys:
+            upload_missing += 1
+            if upload_missing <= 15:
+                findings.append(
+                    finding(
+                        "block",
+                        "upload-unregistered",
+                        f"uploaded file '{rel}' is not registered in the resource registry",
+                        path=rel,
+                        fix=f"register {rel} in {resources_rel} with a brief content summary, source/date, digest/size, and retention",
+                    )
+                )
+
+    artifact_missing = 0
+    for rel, entry_kind in artifacts:
+        art_key = path_key(rel)
+        covered = art_key in registered_keys or (
+            entry_kind == "dir" and any(key.startswith(art_key + "/") for key in registered_keys)
+        )
+        if not covered:
+            artifact_missing += 1
+            if artifact_missing <= 15:
+                findings.append(
+                    finding(
+                        "block",
+                        "artifact-unregistered",
+                        f"artifact entry '{rel}' is not registered in the resource registry",
+                        path=rel,
+                        fix=f"register {rel} in {resources_rel} with a brief content summary, provenance, digest/size, and retention",
+                    )
+                )
+
+    note = f"resources: {len(rows)} row(s), {len(uploads)} upload(s), {len(artifacts)} artifact entry/entries"
+    return result("q", severity, findings, note=note)
+
+
+# ---------------------------------------------------------------------------
 # Hook installation (the only write this tool performs, and only on request)
 # ---------------------------------------------------------------------------
 
@@ -2453,6 +2827,7 @@ def run_checks(root: Path, cfg: dict, git: Git, mode: str, args):
     else:
         results.append(skip("o", cfg["checks"]["o"], "not a Git work tree; branches unavailable"))
     results.append(check_handoff(root, cfg, git, staged))
+    results.append(check_resources(root, cfg, git, staged))
     return results
 
 

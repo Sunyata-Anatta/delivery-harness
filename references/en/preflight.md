@@ -5,7 +5,7 @@ This page defines the mechanical checks for delivery records and commits: record
 ## Purpose and boundaries
 
 - Read-only: it does not modify records, create substitute records, or write project files. The only write is the explicitly requested optional `--install-hook`.
-- Sixteen checks: a-i guard records and commits, j-o are the mechanical checks of the [hard constraints](hard-constraints.md) H1-H6, and p guards the per-update handoff prompt; severity configurable as block or warn. Failures print repair suggestions; the executor fixes and re-runs.
+- Seventeen checks: a-i guard records and commits, j-o are the mechanical checks of the [hard constraints](hard-constraints.md) H1-H6, p guards the per-update handoff prompt, and q guards the upload and artifact resource registry and brief summaries; severity configurable as block or warn. Failures print repair suggestions; the executor fixes and re-runs.
 - No network access. Secret scanning reports only file and type, never the matched value, and does not read sensitive sources outside the evidence slot.
 - Exit codes are CI-consumable; `--json` is the stable machine interface.
 - Not a substitute for independent review, real-evidence gates, human commit-object readback, a dedicated secret scanner, or historical coverage checks.
@@ -60,7 +60,11 @@ Discovery order: read `<root>/.delivery/preflight.json` first; when absent, read
 | `handoff.path` | `.delivery/handoff.md` | Check p: handoff prompt path relative to project root |
 | `handoff.tracked` | `"auto"` | Check p: whether the handoff prompt is version-controlled; `auto` inspects the index and HEAD |
 | `handoff.max_lines` / `soft_max_bytes` | `0` / `4096` | Check p: handoff line hard limit (0 disables) and byte soft budget (warns on excess, 0 disables) |
-| `checks.a` ... `checks.p` | `block` (`l` is `warn`) | Severity per check, `block` or `warn`; changes to `a`-`o` need a registered decision |
+| `resources.enabled` | `"auto"` | Check q switch: `true`, `false` or `"auto"` (active when registry exists or is tracked, non-default path is configured, or `.delivery/uploads/` contains real files; skips cleanly when absent in legacy repos) |
+| `resources.path` | `.delivery/resources.md` | Check q: project-wide resource registry path relative to project root |
+| `resources.uploads_dir` / `artifacts_dir` | `.delivery/uploads` / `.delivery/artifacts` | Check q: upload and artifact slot directories relative to project root |
+| `resources.exclude` | `["**/.gitkeep", "**/tmp/**", "**/retained/backups/**", "**/__pycache__/**", "**/*.pyc"]` | Check q: globs excluded from automatic registration checks |
+| `checks.a` ... `checks.q` | `block` (`l` is `warn`) | Severity per check, `block` or `warn`; changes to `a`-`o` need a registered decision |
 | `readback.ref` | `HEAD` | Commit inspected by check i |
 | `hook.python` | interpreter at install time | Python command used by the commit hook |
 
@@ -124,6 +128,7 @@ The exemptions file records exceptions where the record legitimately should not 
 | n | [H5](hard-constraints.md#h5): decision register and executor files | Complete fields, no undecidable words, hard constraints have checks, second violations upgraded, cited IDs exist | Block failure; skip when the register does not exist |
 | o | [H6](hard-constraints.md#h6): local branches | All listed in `branches.allowed` | Block failure |
 | p | Checks `handoff.path` existence, readability/writability, non-empty body, zero unfilled `{{...}}` placeholders, secrets, same-batch freshness, and size | All pass when active; no placeholders, no secret hits, and updated in the same batch as code or state changes | Block failure (soft byte budget warns separately); skips explicitly when absent under `handoff.enabled="auto"` |
+| q | Checks `resources.path` existence, readability/writability, zero unfilled `{{...}}` placeholders, secrets, and registration, brief content summaries, and reachable local paths for `.delivery/uploads/` files and `.delivery/artifacts/` top-level entries | All pass when active; zero unregistered uploads/artifacts, meaningful summary on every active row, reachable local paths, and no secret hits | Block failure; skips explicitly when registry is absent and uploads slot is empty under `resources.enabled="auto"` |
 
 ## Exit codes and --json
 
@@ -133,7 +138,7 @@ The exemptions file records exceptions where the record legitimately should not 
 | `1` | FAIL: at least one block-level failure | Equal to gate failure: do not stage, commit, push, or claim completion |
 | `2` | Usage or configuration error | Fix command, configuration, or Git environment and re-run; never guess a configuration to bypass |
 
-`--json` emits one object with fixed fields: `schema`, `tool`, `tool_version`, `mode`, `root`, `config_source`, `status` (`pass`/`fail`/`error`), `summary` (blocked/warned/skipped/passed), `checks` (ordered a-p, each with `severity`, `status`, `note`, `findings`), and `notes`. `findings` contains only `level`, `type`, `message`, `path`, `line`, `fix` and never any scanned value. Usage and configuration errors also emit JSON with `status` set to `error` and exit code 2.
+`--json` emits one object with fixed fields: `schema`, `tool`, `tool_version`, `mode`, `root`, `config_source`, `status` (`pass`/`fail`/`error`), `summary` (blocked/warned/skipped/passed), `checks` (ordered a-q, each with `severity`, `status`, `note`, `findings`), and `notes`. `findings` contains only `level`, `type`, `message`, `path`, `line`, `fix` and never any scanned value. Usage and configuration errors also emit JSON with `status` set to `error` and exit code 2.
 
 ```json
 {

@@ -12,7 +12,7 @@ Chinese rule files are normative. This English tree is an operational equivalent
 | Compact growing documents, hand off or recover a compaction batch | [context-lifecycle.md](context-lifecycle.md) |
 | Change state, install, deploy, or enter a phase | [gates.md](gates.md) |
 | Bootstrap a session or handle node failure | [principles.md](principles.md) |
-| Diagnose, recover, or retry | [debugging.md](debugging.md) |
+| Diagnose, probe timeout stalls, recover, or retry | [debugging.md](debugging.md) |
 | Install to an agent runtime | [runtime-installation.md](runtime-installation.md) |
 | Select optional capabilities | [capability-routing.md](capability-routing.md) |
 | Configure agent roles or delegation | [agent-config.md](agent-config.md) |

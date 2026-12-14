@@ -5,7 +5,7 @@
 ## 用途与边界
 
 - 只读运行：不修改记录、不创建替代记录、不写项目文件；唯一写操作是显式请求的可选 `--install-hook`。
-- 覆盖十六项检查：a–i 守记录与提交，j–o 是[硬约束](hard-constraints.md) H1–H6 的机械检查，p 守每次状态更新同步的 Handoff 提示词；严重级别可配为 block 或 warn；失败输出修复建议，由执行者修复后重跑。
+- 覆盖十七项检查：a–i 守记录与提交，j–o 是[硬约束](hard-constraints.md) H1–H6 的机械检查，p 守每次状态更新同步的 Handoff 提示词，q 守上传原件与产物的全局资源登记及内容简介；严重级别可配为 block 或 warn；失败输出修复建议，由执行者修复后重跑。
 - 不联网；秘密扫描只报告“文件+类型”，绝不回显匹配值；不读取证据槽之外的敏感来源。
 - 退出码可被 CI 消费，`--json` 是稳定的机器接口。
 - 不替代：独立审阅、真实证据门、提交对象回读的人工判断、专用秘密扫描器与历史覆盖检查。
@@ -60,7 +60,11 @@
 | `handoff.path` | `.delivery/handoff.md` | 检查 p：Handoff 提示词文件相对路径 |
 | `handoff.tracked` | `"auto"` | 检查 p：Handoff 提示词是否在版本控制；`auto` 依据索引与 HEAD 判断 |
 | `handoff.max_lines` / `soft_max_bytes` | `0` / `4096` | 检查 p：Handoff 提示词物理行上限（0 关闭）与字节软预算（超出告警，0 关闭） |
-| `checks.a` … `checks.p` | `block`（`l` 为 `warn`） | 每项检查的严重级别，可取 `block` 或 `warn`；`a`–`o` 调整须有决策登记 |
+| `resources.enabled` | `"auto"` | 检查 q 开关：`true`、`false` 或 `"auto"`（索引文件存在、入库、配置非默认路径或 `.delivery/uploads/` 存在实际文件时自动启用，旧项目均无时兼容跳过） |
+| `resources.path` | `.delivery/resources.md` | 检查 q：全局资源登记索引相对路径 |
+| `resources.uploads_dir` / `artifacts_dir` | `.delivery/uploads` / `.delivery/artifacts` | 检查 q：上传原件与产物目录相对路径 |
+| `resources.exclude` | `["**/.gitkeep", "**/tmp/**", "**/retained/backups/**", "**/__pycache__/**", "**/*.pyc"]` | 检查 q：从自动登记核对中排除的路径 glob |
+| `checks.a` … `checks.q` | `block`（`l` 为 `warn`） | 每项检查的严重级别，可取 `block` 或 `warn`；`a`–`o` 调整须有决策登记 |
 | `readback.ref` | `HEAD` | 检查 i 要回读的提交 |
 | `hook.python` | 安装时的解释器 | 提交 hook 使用的 Python 命令 |
 
@@ -124,6 +128,7 @@
 | n | [H5](hard-constraints.md#h5)：决策登记与执行文件 | 字段齐全、无不可判定词、硬约束有检查、第二次违反已升级、引用的编号存在 | block 失败；登记文件不存在时 skip |
 | o | [H6](hard-constraints.md#h6)：本地分支 | 全部在 `branches.allowed` 中 | block 失败 |
 | p | 检查 `handoff.path` 存在性、读写、非空正文、无未填 `{{...}}` 占位、秘密扫描、与代码/状态同批同步及体量 | 启用时全部满足；无未填占位、无秘密命中且代码或状态变更时同批更新 | block 失败（超 `soft_max_bytes` 单列 warn）；旧项目在 `auto` 模式下缺失文件时显式 skip |
+| q | 检查 `resources.path` 存在性、读写、无未填 `{{...}}` 占位、秘密扫描，以及 `.delivery/uploads/` 文件与 `.delivery/artifacts/` 顶层条目的登记覆盖、简要内容说明和本地路径可达性 | 启用时全部满足；无未登记上传/产物、每条有效记录有内容简介、无悬空本地路径且无秘密命中 | block 失败；`auto` 模式下索引缺失且无上传文件时显式 skip |
 
 ## 退出码与 --json
 
@@ -133,7 +138,7 @@
 | `1` | FAIL：至少一项 block 级失败 | 等同对应门失败：不得暂存、提交、推送或宣告完成 |
 | `2` | 用法或配置错误 | 修复命令、配置或 Git 环境后重跑；不得用猜测配置绕过 |
 
-`--json` 输出单个对象，字段固定：`schema`、`tool`、`tool_version`、`mode`、`root`、`config_source`、`status`（`pass`/`fail`/`error`）、`summary`（blocked/warned/skipped/passed）、`checks`（按 a–p 排列，含 `severity`、`status`、`note`、`findings`）、`notes`。`findings` 只含 `level`、`type`、`message`、`path`、`line`、`fix`，不包含任何被扫描到的值。用法或配置错误时同样输出 JSON，`status` 为 `error`，退出码 2。
+`--json` 输出单个对象，字段固定：`schema`、`tool`、`tool_version`、`mode`、`root`、`config_source`、`status`（`pass`/`fail`/`error`）、`summary`（blocked/warned/skipped/passed）、`checks`（按 a–q 排列，含 `severity`、`status`、`note`、`findings`）、`notes`。`findings` 只含 `level`、`type`、`message`、`path`、`line`、`fix`，不包含任何被扫描到的值。用法或配置错误时同样输出 JSON，`status` 为 `error`，退出码 2。
 
 ```json
 {

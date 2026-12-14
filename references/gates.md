@@ -46,7 +46,7 @@
 
 ## 证据登记、条件授权与副作用
 
-触发：收到用户截图、原件、人工决定或外部结果。动作：在覆盖层解析的唯一活动状态（默认 `.delivery/state.md`）先登记最小证据回执，再分析、设计或执行副作用。方法：写 `received_at`、`source_ref`（不可持久保存则 `needs-source`）、范围、直接观察、限制和未决；只有获授权时才复制原件到证据槽。判据：后续结论能追溯到来源，事实与推断分开。失败：标记 `needs-source`，不得把推断写成已证实事实。证据：回执本身及获授权的证据槽引用。
+触发：收到用户截图、原件、人工决定或外部结果。动作：在覆盖层解析的唯一活动状态（默认 `.delivery/state.md`）先登记最小证据回执，再分析、设计或执行副作用；若获授权把原件或产物存入 `.delivery/uploads/` 或 `.delivery/artifacts/`，必须同批登记到资源索引（默认 `.delivery/resources.md`），写明路径、**简要内容与介绍**、来源与校验和。声明任何材料缺失或请用户上传前，先查 `.delivery/resources.md` 与对应槽位，若存在未登记文件先重建索引。方法：写 `received_at`、`source_ref`（不可持久保存则 `needs-source`）、范围、直接观察、限制和未决；只有获授权时才复制原件到证据槽。判据：后续结论能追溯到来源，事实与推断分开。失败：标记 `needs-source`，不得把推断写成已证实事实。证据：回执本身、资源索引行及获授权的证据槽引用。
 
 新证据先登记最小回执；证据条目只登记门结论、生产或现场变更、失败根因三类，见 [H1](hard-constraints.md#h1)。完整回执归入唯一证据来源后，state 只保留仍影响当前动作的结论、限制和精确入口，按[文档生命周期](context-lifecycle.md)收敛。
 
@@ -109,7 +109,7 @@
 <a id="write-back-check"></a>
 ### 落笔自检
 
-触发：写入或更新唯一活动状态、Handoff 提示词（默认 `.delivery/handoff.md`）、证据回执、过程记录、覆盖层或任何将作为交付依据的正式记录后；宣告完成、交接或提交前。
+触发：写入或更新唯一活动状态、Handoff 提示词（默认 `.delivery/handoff.md`）、资源登记索引（默认 `.delivery/resources.md`）、证据回执、过程记录、覆盖层或任何将作为交付依据的正式记录后；宣告完成、交接或提交前。
 
 动作：立即读回刚写入的实际内容，而不是信任写入命令的退出码、编辑器的保存提示或记忆中的草稿。
 
@@ -130,7 +130,7 @@
 
 触发：本次交付变更首次执行 `git add` 前；任何完成、交接或发布声明前；安装提交 hook 后每次提交时（`--staged --message-file`）。
 
-动作：在项目根运行[机械预检](preflight.md)（`python -B -X utf8 <skill>/references/preflight.py --root . --json`；提交前加 `--staged`，候选消息用 `--message-file`，提交后加 `--readback`），按项目配置核对记录可用、记录与代码同批、证据链接与编号、baseline、记录体量、秘密、候选消息与身份、[硬约束](hard-constraints.md) H1–H6（检查 j–o），以及 Handoff 提示词可用性、无未填占位、同批更新与脱敏（检查 p）。
+动作：在项目根运行[机械预检](preflight.md)（`python -B -X utf8 <skill>/references/preflight.py --root . --json`；提交前加 `--staged`，候选消息用 `--message-file`，提交后加 `--readback`），按项目配置核对记录可用、记录与代码同批、证据链接与编号、baseline、记录体量、秘密、候选消息与身份、[硬约束](hard-constraints.md) H1–H6（检查 j–o）、Handoff 提示词可用性、无未填占位、同批更新与脱敏（检查 p），以及资源登记索引中上传原件与产物的登记、内容简介、路径可达与脱敏（检查 q）。
 
 判据：退出码 0，且没有 block 级失败；warn 与 skip 逐项登记，其中身份策略缺失、记录未纳入版本控制等 skip 不构成对应门通过。
 

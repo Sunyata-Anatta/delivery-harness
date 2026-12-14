@@ -46,7 +46,7 @@ Never extend one approval to a new data class or cost range. A new data class, n
 
 ## Evidence receipt, conditional authority, and side effects
 
-Trigger: a user screenshot, original source, human decision, or external result arrives. Action: record a minimal evidence receipt in the sole active state resolved from the overlay (default `.delivery/state.md`) before analysis, design, or side effects. Method: record `received_at`, `source_ref` (or `needs-source` when it cannot be preserved), scope, direct observations, limits, and open questions; copy the original into an evidence slot only when authorized. Criterion: later claims trace to a source and distinguish fact from inference. Failure: mark `needs-source`; do not present inference as confirmed fact. Evidence: the receipt and any authorized evidence-slot reference.
+Trigger: a user screenshot, original source, human decision, or external result arrives. Action: record a minimal evidence receipt in the sole active state resolved from the overlay (default `.delivery/state.md`) before analysis, design, or side effects; when authorized to store an original or artifact under `.delivery/uploads/` or `.delivery/artifacts/`, register it in the resource index (default `.delivery/resources.md`) in the same batch with path, **brief content summary**, source and digest. Before declaring materials missing or asking the user to upload, check `.delivery/resources.md` and the slots first and rebuild the index if unregistered files exist on disk. Method: record `received_at`, `source_ref` (or `needs-source` when it cannot be preserved), scope, direct observations, limits, and open questions; copy the original into an evidence slot only when authorized. Criterion: later claims trace to a source and distinguish fact from inference. Failure: mark `needs-source`; do not present inference as confirmed fact. Evidence: the receipt, the resource-index row, and any authorized evidence-slot reference.
 
 Register new evidence minimally first; evidence entries are only gate conclusions, production or field changes and failure root causes, see [H1](hard-constraints.md#h1). Once its full receipt is in the sole evidence source, state keeps only conclusions, limits and exact entries still affecting the current action, under [document lifecycle](context-lifecycle.md).
 
@@ -117,7 +117,7 @@ Deterministic blocking belongs in the project's actual execution entry.
 <a id="write-back-check"></a>
 ### Write-back check
 
-Trigger: after writing or updating the sole active state, the handoff prompt (default `.delivery/handoff.md`), an evidence receipt, the process record, the overlay, or any formal record used as delivery evidence; before claiming completion, handing off, or committing.
+Trigger: after writing or updating the sole active state, the handoff prompt (default `.delivery/handoff.md`), the resource index (default `.delivery/resources.md`), an evidence receipt, the process record, the overlay, or any formal record used as delivery evidence; before claiming completion, handing off, or committing.
 
 Action: immediately read back the actual content just written instead of trusting the writing command's exit code, an editor save prompt, or a remembered draft.
 
@@ -138,7 +138,7 @@ Trigger: before the first `git add` for a delivery change. Action: confirm that 
 
 Trigger: before the first `git add` of this delivery change; before any completion, handoff, or release claim; on every commit once the optional commit hook is installed (`--staged --message-file`).
 
-Action: at the project root run the [mechanical preflight](preflight.md) (`python -B -X utf8 <skill>/references/preflight.py --root . --json`; add `--staged` before commit, `--message-file` for the candidate message, and `--readback` after commit) and check record availability, record-code batching, evidence links and numbers, baseline, record size, secrets, candidate message, and identity against the project configuration, plus the [hard constraints](hard-constraints.md) H1-H6 (checks j-o) and handoff prompt availability, placeholder-free content, same-batch freshness, and secret cleanliness (check p).
+Action: at the project root run the [mechanical preflight](preflight.md) (`python -B -X utf8 <skill>/references/preflight.py --root . --json`; add `--staged` before commit, `--message-file` for the candidate message, and `--readback` after commit) and check record availability, record-code batching, evidence links and numbers, baseline, record size, secrets, candidate message, and identity against the project configuration, plus the [hard constraints](hard-constraints.md) H1-H6 (checks j-o) and handoff prompt availability, placeholder-free content, same-batch freshness, and secret cleanliness (check p), plus upload/artifact resource registration, brief summaries, path reachability, and secret cleanliness (check q).
 
 Criterion: exit code 0 with no block-level failure. Register every warn and skip; skips such as a missing identity policy or a record outside version control do not pass their gates.
 

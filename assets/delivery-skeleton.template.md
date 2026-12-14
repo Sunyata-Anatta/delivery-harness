@@ -8,6 +8,7 @@
 
 - [`state.md`](delivery-skeleton/.delivery/state.md)：随项目提交并持续填写的活动状态占位；
 - [`handoff.md`](delivery-skeleton/.delivery/handoff.md)：随每次状态更新原位替换的交接提示词占位（独立模板见 [Handoff 提示词模板](handoff-prompt.template.md)）；
+- [`resources.md`](delivery-skeleton/.delivery/resources.md)：全局上传原件与产物登记索引占位（含路径、简要内容与介绍、来源与校验和；独立模板见 [资源登记索引模板](resource-index.template.md)）；
 - [`.gitignore`](delivery-skeleton/.delivery/.gitignore)：忽略三个证据槽的实际内容，但保留目录占位；
 - [`uploads/.gitkeep`](delivery-skeleton/.delivery/uploads/.gitkeep)：用户原始输入槽占位；
 - [`artifacts/.gitkeep`](delivery-skeleton/.delivery/artifacts/.gitkeep)：生成物、测试材料与证据槽占位；
